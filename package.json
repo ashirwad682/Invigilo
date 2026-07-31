@@ -1,0 +1,12 @@
+{
+  "name": "examshield-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm run server & npm run client",
+    "start": "npm run server & npm run client",
+    "server": "cd server && npm run dev",
+    "client": "cd client && npm run dev",
+    "seed": "cd server && npm run seed"
+  }
+}
