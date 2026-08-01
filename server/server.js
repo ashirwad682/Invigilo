@@ -36,8 +36,16 @@ app.use((req, res, next) => {
 app.use('/recordings', express.static(path.join(__dirname, 'recordings')));
 app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));
 
-// Database Connection
-connectDB();
+// Database Connection Middleware (crucial for Serverless lambdas)
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    console.error('[DB Middleware Error]', err);
+    return res.status(500).json({ message: `Database Connection Error: ${err.message}` });
+  }
+});
 
 // API Routes
 app.use('/api/auth', require('./routes/authRoutes'));

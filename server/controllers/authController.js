@@ -14,6 +14,106 @@ const generateToken = (id, role, instituteId = null) => {
   );
 };
 
+// Auto-seed if database is empty (ensures fresh Vercel deployments have default accounts)
+const ensureDatabaseSeeded = async () => {
+  try {
+    const userCount = await User.countDocuments();
+    if (userCount === 0) {
+      console.log('[Auto-Seed] Empty database detected on Vercel deployment. Initializing demo accounts...');
+      const instituteSalt = await bcrypt.genSalt(10);
+      const instPassHash = await bcrypt.hash('institute123', instituteSalt);
+      const facPassHash = await bcrypt.hash('faculty123', instituteSalt);
+      const studPassHash = await bcrypt.hash('student123', instituteSalt);
+
+      const instituteUser = await User.create({
+        name: 'Global Institute of Technology',
+        email: 'institute@git.edu',
+        passwordHash: instPassHash,
+        role: 'INSTITUTE',
+        status: 'Active',
+        instituteIdStr: 'INS-2026-0001'
+      });
+
+      const institute = await Institute.create({
+        instituteCode: 'INS-2026-0001',
+        instituteName: 'Global Institute of Technology',
+        registrationNumber: 'GIT-REG-998822',
+        email: 'institute@git.edu',
+        phone: '+1 800 555 0199',
+        address: '742 Innovation Way, Tech Park',
+        city: 'San Francisco',
+        state: 'California',
+        pinCode: '94105',
+        website: 'https://git.edu',
+        contactPerson: 'Dean Robert Vance',
+        status: 'Active',
+        userId: instituteUser._id
+      });
+      instituteUser.instituteId = institute._id;
+      await instituteUser.save();
+
+      const facultyUser = await User.create({
+        name: 'Dr. Sarah Jenkins',
+        email: 'faculty@git.edu',
+        passwordHash: facPassHash,
+        role: 'FACULTY',
+        status: 'Active',
+        instituteId: institute._id,
+        facultyIdStr: 'FAC-2026-0001'
+      });
+
+      await Faculty.create({
+        facultyIdCode: 'FAC-2026-0001',
+        employeeId: 'EMP-7711',
+        name: 'Dr. Sarah Jenkins',
+        email: 'faculty@git.edu',
+        phone: '+1 415 555 0122',
+        instituteId: institute._id,
+        department: 'Computer Science',
+        designation: 'Associate Professor',
+        subject: 'Full Stack Web Development & System Security',
+        course: 'B.Tech CSE',
+        academicYear: '2026-2027',
+        semester: '6',
+        status: 'Active',
+        userId: facultyUser._id
+      });
+
+      const studentUser = await User.create({
+        name: 'Ashirwad Kumar',
+        email: 'student@git.edu',
+        passwordHash: studPassHash,
+        role: 'STUDENT',
+        status: 'Active',
+        instituteId: institute._id,
+        academicYear: '2026-2027',
+        semester: '6',
+        section: 'A',
+        studentIdStr: 'STU-2026-0001'
+      });
+
+      await Student.create({
+        studentIdCode: 'STU-2026-0001',
+        enrollmentNumber: 'ENROLL-2026-9081',
+        name: 'Ashirwad Kumar',
+        email: 'student@git.edu',
+        phone: '+1 415 555 0988',
+        instituteId: institute._id,
+        department: 'Computer Science',
+        course: 'B.Tech CSE',
+        academicYear: '2026-2027',
+        semester: '6',
+        section: 'A',
+        status: 'Active',
+        userId: studentUser._id
+      });
+      console.log('[Auto-Seed] Demo accounts created successfully!');
+    }
+  } catch (err) {
+    console.error('[Auto-Seed Warning]', err.message);
+  }
+};
+
 // @desc    Common Login for Student, Faculty, Institute
 // @route   POST /api/auth/login
 // @access  Public
@@ -24,6 +124,8 @@ const login = async (req, res) => {
     if (!email || !password) {
       return res.status(400).json({ message: 'Email/Username and password are required' });
     }
+
+    await ensureDatabaseSeeded();
 
     const cleanInput = String(email).trim();
     const cleanEmail = cleanInput.toLowerCase();
@@ -60,15 +162,19 @@ const login = async (req, res) => {
 
     const token = generateToken(user._id, user.role, user.instituteId);
 
-    // Audit log
-    await AuditLog.create({
-      userId: user._id,
-      userName: user.name,
-      role: user.role,
-      action: 'LOGIN_SUCCESS',
-      instituteId: user.instituteId,
-      description: `User ${user.email} logged in successfully as ${user.role}`
-    });
+    // Audit log (non-blocking)
+    try {
+      await AuditLog.create({
+        userId: user._id,
+        userName: user.name,
+        role: user.role,
+        action: 'LOGIN_SUCCESS',
+        instituteId: user.instituteId,
+        description: `User ${user.email} logged in successfully as ${user.role}`
+      });
+    } catch (auditErr) {
+      console.warn('[Audit Log Warning]', auditErr.message);
+    }
 
     const enrichedUser = await enrichUserProfile(user);
 
@@ -78,7 +184,7 @@ const login = async (req, res) => {
     });
   } catch (error) {
     console.error('[Login Controller Error]', error);
-    return res.status(500).json({ message: 'Server error during authentication' });
+    return res.status(500).json({ message: error.message || 'Server error during authentication' });
   }
 };
 
