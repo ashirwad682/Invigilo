@@ -1,6 +1,7 @@
 const Test = require('../models/Test');
 const TestAttempt = require('../models/TestAttempt');
 const Result = require('../models/Result');
+const Student = require('../models/Student');
 
 // Helper to compute exact effective end date of an examination
 const getEffectiveEndDate = (test) => {
@@ -18,7 +19,9 @@ const getEffectiveEndDate = (test) => {
 // @access  Private (STUDENT)
 const getStudentDashboard = async (req, res) => {
   try {
-    const studentId = req.user._id;
+    const studentDoc = await Student.findOne({ userId: req.user._id }).catch(() => null);
+    const studentIds = [req.user._id];
+    if (studentDoc) studentIds.push(studentDoc._id);
     const instituteId = req.user.instituteId;
 
     const testFilter = { status: { $nin: ['Draft', 'Cancelled', 'Archived'] } };
@@ -32,17 +35,23 @@ const getStudentDashboard = async (req, res) => {
     }
 
     const testsWithAttemptInfo = await Promise.all(upcomingTests.map(async (test) => {
-      const allAttempts = await TestAttempt.find({ studentId, testId: test._id }).sort({ createdAt: -1 });
+      const allAttempts = await TestAttempt.find({ studentId: { $in: studentIds }, testId: test._id }).sort({ createdAt: -1 });
       const submittedAttempt = allAttempts.find(a => a.status === 'SUBMITTED' || a.status === 'AUTO_SUBMITTED');
       const terminatedAttempt = allAttempts.find(a => a.status === 'TERMINATED');
       const inProgressAttempt = allAttempts.find(a => a.status === 'IN_PROGRESS');
 
-      let attempt = submittedAttempt || terminatedAttempt || inProgressAttempt || allAttempts[0];
+      if (submittedAttempt && inProgressAttempt) {
+        inProgressAttempt.status = submittedAttempt.status;
+        inProgressAttempt.submittedAt = submittedAttempt.submittedAt || new Date();
+        await inProgressAttempt.save().catch(() => {});
+      }
+
+      let attempt = submittedAttempt || inProgressAttempt || terminatedAttempt || allAttempts[0];
       const now = new Date();
       const testStartDate = new Date(test.startDate);
       const testEndDate = getEffectiveEndDate(test);
 
-      if (attempt && attempt.status === 'IN_PROGRESS' && (now > new Date(attempt.expiresAt) || now > testEndDate)) {
+      if (attempt && attempt.status === 'IN_PROGRESS' && attempt.expiresAt && now > new Date(attempt.expiresAt)) {
         attempt.status = 'AUTO_SUBMITTED';
         attempt.submittedAt = now;
         attempt.submissionReason = 'EXAM_TIME_EXPIRED';
@@ -66,6 +75,8 @@ const getStudentDashboard = async (req, res) => {
         } else if (attempt.status === 'IN_PROGRESS') {
           userStatus = 'IN_PROGRESS';
           statusReason = 'Exam session currently active in progress.';
+        } else {
+          userStatus = (now < testStartDate) ? 'NOT_STARTED_YET' : (now > testEndDate) ? 'MISSED' : 'READY_TO_LAUNCH';
         }
       } else {
         if (now < testStartDate) {
@@ -88,11 +99,11 @@ const getStudentDashboard = async (req, res) => {
       };
     }));
 
-    const pastAttempts = await TestAttempt.find({ studentId })
+    const pastAttempts = await TestAttempt.find({ studentId: { $in: studentIds } })
       .populate('testId', 'testName subject')
       .sort({ createdAt: -1 });
 
-    const results = await Result.find({ studentId });
+    const results = await Result.find({ studentId: { $in: studentIds } });
     const passedCount = results.filter(r => r.passed).length;
     const failedCount = results.filter(r => !r.passed).length;
 

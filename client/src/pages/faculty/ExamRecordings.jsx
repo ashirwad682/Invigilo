@@ -22,7 +22,8 @@ import {
   Download,
   Eye,
   RefreshCw,
-  Award
+  Award,
+  Layers
 } from 'lucide-react';
 
 const ExamRecordings = () => {
@@ -47,6 +48,9 @@ const ExamRecordings = () => {
   const [recordingDetail, setRecordingDetail] = useState(null);
   const [timelineEvents, setTimelineEvents] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [allSegments, setAllSegments] = useState([]);
+  const [currentSegmentIndex, setCurrentSegmentIndex] = useState(0);
+  const [isContinuousPlayback, setIsContinuousPlayback] = useState(true);
 
   // Video Player Controls State
   const videoRef = useRef(null);
@@ -61,6 +65,9 @@ const ExamRecordings = () => {
   const [reviewStatus, setReviewStatus] = useState('no_issue');
   const [reviewRemarks, setReviewRemarks] = useState('');
   const [savingReview, setSavingReview] = useState(false);
+
+  const activeSegment = (allSegments && allSegments[currentSegmentIndex]) || recordingDetail;
+  const activePath = activeSegment?.filePath ? (activeSegment.filePath.startsWith('/') ? activeSegment.filePath : `/${activeSegment.filePath}`) : '';
 
   useEffect(() => {
     fetchExamsList();
@@ -112,9 +119,12 @@ const ExamRecordings = () => {
   const handleOpenReviewModal = async (recordingId) => {
     setSelectedRecordingId(recordingId);
     setDetailLoading(true);
+    setCurrentSegmentIndex(0);
+    setIsContinuousPlayback(true);
     try {
       const res = await API.get(`/exam-recordings/${recordingId}`);
       setRecordingDetail(res.data.recording);
+      setAllSegments(res.data.allSegments && res.data.allSegments.length > 0 ? res.data.allSegments : [res.data.recording]);
       setTimelineEvents(res.data.timelineEvents || []);
 
       const currentRev = res.data.recording?.review;
@@ -134,6 +144,8 @@ const ExamRecordings = () => {
     }
     setSelectedRecordingId(null);
     setRecordingDetail(null);
+    setAllSegments([]);
+    setCurrentSegmentIndex(0);
     setTimelineEvents([]);
     setIsPlaying(false);
   };
@@ -396,7 +408,15 @@ const ExamRecordings = () => {
                         <div style={{ fontSize: '0.725rem', color: '#64748b', fontWeight: '500' }}>{rec.studentId?.email || rec.studentId?.studentIdStr || ''}</div>
                       </td>
                       <td style={{ padding: '0.9rem 1rem', color: '#334155', fontWeight: '600' }}>
-                        {rec.examName}
+                        <div>{rec.examName}</div>
+                        <div style={{ fontSize: '0.725rem', color: '#059669', fontWeight: '700', marginTop: '0.15rem' }}>
+                          <code style={{ background: '#ecfdf5', padding: '0.1rem 0.4rem', borderRadius: '4px', border: '1px solid #a7f3d0' }}>
+                            TEST ID: {rec.testCode || rec.testIdStr || (rec.examId?._id ? String(rec.examId._id).slice(-6).toUpperCase() : (rec.examId ? String(rec.examId).slice(-6).toUpperCase() : 'EXAM_SYS'))}
+                          </code>
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#6366f1', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '0.3rem', marginTop: '0.25rem' }}>
+                          <Layers size={12} /> {rec.segmentCount || 1} {rec.segmentCount === 1 ? 'Segment Preserved' : 'Segments Preserved'}
+                        </div>
                       </td>
                       <td style={{ padding: '0.9rem 1rem', color: '#64748b' }}>
                         {rec.subject}
@@ -408,7 +428,7 @@ const ExamRecordings = () => {
                         {timeStr}
                       </td>
                       <td style={{ padding: '0.9rem 1rem', color: '#475569' }}>
-                        {durationMins} min
+                        {durationMins} min total
                       </td>
                       <td style={{ padding: '0.9rem 1rem' }}>
                         <span style={{ textTransform: 'capitalize', background: '#f1f5f9', color: '#475569', padding: '0.2rem 0.55rem', borderRadius: '6px', fontSize: '0.725rem', fontWeight: '700' }}>
@@ -446,92 +466,166 @@ const ExamRecordings = () => {
       </div>
 
       {/* ── 4. Recording Player & Review Modal ────────────────────── */}
-      <Modal isOpen={!!selectedRecordingId} onClose={handleCloseModal} title={`Recording Review — ${recordingDetail?.studentName || ''}`}>
+      <Modal isOpen={!!selectedRecordingId} onClose={handleCloseModal} title={`Exam Session Recording Review — ${recordingDetail?.studentName || ''}`}>
         {detailLoading || !recordingDetail ? (
           <div style={{ padding: '3rem', textAlign: 'center', color: '#94a3b8' }}>
             Loading recording video player & timeline…
           </div>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: '1.5rem', maxWidth: '1080px', margin: '0 auto' }}>
-            
-            {/* Left Column: Video Player & Event Timeline */}
-            <div>
-              {/* HTML5 Video Player Container */}
-              <div style={{ background: '#090d16', borderRadius: '12px', overflow: 'hidden', border: '1px solid #1e293b', marginBottom: '1.25rem' }}>
-                <video
-                  ref={videoRef}
-                  src={recordingDetail?.filePath ? (recordingDetail.filePath.startsWith('/') ? recordingDetail.filePath : `/${recordingDetail.filePath}`) : ''}
-                  onTimeUpdate={handleTimeUpdate}
-                  controls={false}
-                  playsInline
-                  style={{ width: '100%', height: '340px', background: '#000', objectFit: 'contain' }}
-                />
-
-                {/* Video Controls Bar */}
-                <div style={{ background: '#0f172a', padding: '0.75rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  {/* Seek Progress Bar */}
-                  <input
-                    type="range"
-                    min={0}
-                    max={duration || 100}
-                    value={currentTime}
-                    onChange={handleSeek}
-                    style={{ width: '100%', accentColor: 'var(--primary)', cursor: 'pointer', height: '5px' }}
-                  />
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#fff', fontSize: '0.8rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-                      <button onClick={togglePlay} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
-                        {isPlaying ? <Pause size={18} /> : <Play size={18} />}
+              
+              {/* Left Column: Video Player & Event Timeline */}
+              <div>
+                
+                {/* Multi-Segment Playlist Selector Bar */}
+                {allSegments.length > 1 && (
+                  <div style={{ marginBottom: '1rem', background: '#0f172a', borderRadius: '12px', padding: '0.75rem 1rem', border: '1px solid #1e293b' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                      <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <Layers size={14} color="#818cf8" /> Recording Segments ({allSegments.length} Preserved Sessions)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsContinuousPlayback(!isContinuousPlayback)}
+                        style={{ background: isContinuousPlayback ? '#15803d' : '#334155', color: '#ffffff', border: 'none', padding: '0.2rem 0.65rem', borderRadius: '6px', fontSize: '0.675rem', fontWeight: '800', cursor: 'pointer' }}
+                      >
+                        {isContinuousPlayback ? '▶️ Auto-Play Playlist: ON' : '⏸️ Auto-Play Playlist: OFF'}
                       </button>
-
-                      <span>{formatSeconds(currentTime)} / {formatSeconds(duration)}</span>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginLeft: '0.5rem' }}>
-                        <button onClick={toggleMute} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
-                          {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-                        </button>
-                        <input
-                          type="range"
-                          min={0}
-                          max={1}
-                          step={0.1}
-                          value={isMuted ? 0 : volume}
-                          onChange={handleVolumeChange}
-                          style={{ width: '60px', accentColor: '#fff', cursor: 'pointer' }}
-                        />
-                      </div>
                     </div>
 
-                    {/* Speed Selector & Download */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                      <span style={{ fontSize: '0.725rem', color: '#94a3b8' }}>Speed:</span>
-                      {[0.75, 1, 1.25, 1.5, 2].map(spd => (
-                        <button
-                          key={spd}
-                          onClick={() => handleSpeedChange(spd)}
-                          style={{
-                            background: playbackSpeed === spd ? 'var(--primary)' : 'rgba(255,255,255,0.1)',
-                            color: '#fff',
-                            border: 'none',
-                            padding: '0.15rem 0.45rem',
-                            borderRadius: '4px',
-                            fontSize: '0.7rem',
-                            cursor: 'pointer',
-                            fontWeight: '700'
-                          }}
-                        >
-                          {spd}x
-                        </button>
-                      ))}
+                    <div style={{ display: 'flex', gap: '0.5rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
+                      {allSegments.map((seg, idx) => {
+                        const isActive = idx === currentSegmentIndex;
+                        const segMins = Math.floor((seg.durationSeconds || 0) / 60);
+                        const segSecs = Math.floor((seg.durationSeconds || 0) % 60);
+                        const durLabel = `${segMins}:${String(segSecs).padStart(2, '0')}`;
+                        return (
+                          <button
+                            key={seg._id || idx}
+                            onClick={() => {
+                              setCurrentSegmentIndex(idx);
+                              if (videoRef.current) {
+                                setTimeout(() => {
+                                  videoRef.current.play().catch(() => {});
+                                  setIsPlaying(true);
+                                }, 200);
+                              }
+                            }}
+                            style={{
+                              flexShrink: 0,
+                              background: isActive ? 'linear-gradient(135deg, #6366f1, #4f46e5)' : '#1e293b',
+                              color: isActive ? '#ffffff' : '#94a3b8',
+                              border: isActive ? '1px solid #818cf8' : '1px solid #334155',
+                              padding: '0.45rem 0.85rem',
+                              borderRadius: '8px',
+                              fontSize: '0.75rem',
+                              fontWeight: '800',
+                              cursor: 'pointer',
+                              textAlign: 'left',
+                              boxShadow: isActive ? '0 4px 12px rgba(99,102,241,0.35)' : 'none'
+                            }}
+                          >
+                            <div>{seg.segmentTitle || `Segment ${idx + 1}`}</div>
+                            <div style={{ fontSize: '0.65rem', opacity: 0.85, marginTop: '0.15rem' }}>
+                              ⏱️ {durLabel} · {seg.proctoringStatus || 'Completed'}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
-                      <a href={recordingDetail.filePath} download className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', color: '#fff', borderColor: '#475569', fontSize: '0.7rem', marginLeft: '0.5rem' }}>
-                        <Download size={12} /> Download
-                      </a>
+                {/* HTML5 Video Player Container */}
+                <div style={{ background: '#090d16', borderRadius: '12px', overflow: 'hidden', border: '1px solid #1e293b', marginBottom: '1.25rem' }}>
+                  <video
+                    ref={videoRef}
+                    src={activePath}
+                    onTimeUpdate={handleTimeUpdate}
+                    onEnded={() => {
+                      if (isContinuousPlayback && currentSegmentIndex < allSegments.length - 1) {
+                        const nextIdx = currentSegmentIndex + 1;
+                        setCurrentSegmentIndex(nextIdx);
+                        setTimeout(() => {
+                          if (videoRef.current) {
+                            videoRef.current.play().catch(() => {});
+                            setIsPlaying(true);
+                          }
+                        }, 300);
+                      } else {
+                        setIsPlaying(false);
+                      }
+                    }}
+                    controls={false}
+                    playsInline
+                    style={{ width: '100%', height: '340px', background: '#000', objectFit: 'contain' }}
+                  />
+
+                  {/* Video Controls Bar */}
+                  <div style={{ background: '#0f172a', padding: '0.75rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    {/* Seek Progress Bar */}
+                    <input
+                      type="range"
+                      min={0}
+                      max={duration || 100}
+                      value={currentTime}
+                      onChange={handleSeek}
+                      style={{ width: '100%', accentColor: 'var(--primary)', cursor: 'pointer', height: '5px' }}
+                    />
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#fff', fontSize: '0.8rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                        <button onClick={togglePlay} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
+                          {isPlaying ? <Pause size={18} /> : <Play size={18} />}
+                        </button>
+
+                        <span>{formatSeconds(currentTime)} / {formatSeconds(duration)}</span>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginLeft: '0.5rem' }}>
+                          <button onClick={toggleMute} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
+                            {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                          </button>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.1}
+                            value={isMuted ? 0 : volume}
+                            onChange={handleVolumeChange}
+                            style={{ width: '60px', accentColor: '#fff', cursor: 'pointer' }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Speed Selector & Download */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                        <span style={{ fontSize: '0.725rem', color: '#94a3b8' }}>Speed:</span>
+                        {[0.75, 1, 1.25, 1.5, 2].map(spd => (
+                          <button
+                            key={spd}
+                            onClick={() => handleSpeedChange(spd)}
+                            style={{
+                              background: playbackSpeed === spd ? 'var(--primary)' : 'rgba(255,255,255,0.1)',
+                              color: '#fff',
+                              border: 'none',
+                              padding: '0.15rem 0.45rem',
+                              borderRadius: '4px',
+                              fontSize: '0.7rem',
+                              cursor: 'pointer',
+                              fontWeight: '700'
+                            }}
+                          >
+                            {spd}x
+                          </button>
+                        ))}
+
+                        <a href={activePath} download className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', color: '#fff', borderColor: '#475569', fontSize: '0.7rem', marginLeft: '0.5rem' }}>
+                          <Download size={12} /> Download
+                        </a>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
               {/* Candidate Info Summary Bar */}
               <div style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '0.85rem 1rem', marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#334155' }}>

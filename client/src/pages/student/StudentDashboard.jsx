@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
 import { SocketContext } from '../../context/SocketContext';
@@ -68,28 +68,100 @@ const StudentDashboard = () => {
     if (!socket || !activeAttemptForChat) return;
 
     const handleChat = (data) => {
-      if (data.attemptId === activeAttemptForChat.attemptId) {
-        setChatMessages(prev => [...prev, data]);
-      }
+      setChatMessages(prev => {
+        const isDup = prev.some(m =>
+          m.sender === data.sender &&
+          m.timestamp === data.timestamp &&
+          (m.message?.trim() === data.message?.trim() || (data.image && m.image === data.image))
+        );
+        return isDup ? prev : [...prev, data];
+      });
     };
 
     const handleResume = (data) => {
-      if (data.attemptId === activeAttemptForChat.attemptId) {
+      const match = (data.attemptId && (data.attemptId === activeAttemptForChat.attemptId || data.attemptId === activeAttemptForChat._id)) ||
+                    (data._id && (data._id === activeAttemptForChat.attemptId || data._id === activeAttemptForChat._id));
+      if (match) {
         alert('Faculty has authorized and reactivated your test session!');
         fetchStudentData();
         setChatModalOpen(false);
-        navigate(`/student/exam/${data.attemptId}`);
+        navigate(`/student/exam/${data.attemptId || data._id}`);
       }
     };
 
-    socket.on(`chat-${activeAttemptForChat.attemptId}`, handleChat);
-    socket.on(`resume-exam-${activeAttemptForChat.attemptId}`, handleResume);
+    if (activeAttemptForChat.attemptId) {
+      socket.on(`chat-${activeAttemptForChat.attemptId}`, handleChat);
+      socket.on(`resume-exam-${activeAttemptForChat.attemptId}`, handleResume);
+    }
+    if (activeAttemptForChat._id) {
+      socket.on(`chat-${activeAttemptForChat._id}`, handleChat);
+      socket.on(`resume-exam-${activeAttemptForChat._id}`, handleResume);
+    }
+    socket.on('global-chat-message', handleChat);
 
     return () => {
-      socket.off(`chat-${activeAttemptForChat.attemptId}`, handleChat);
-      socket.off(`resume-exam-${activeAttemptForChat.attemptId}`, handleResume);
+      if (activeAttemptForChat.attemptId) {
+        socket.off(`chat-${activeAttemptForChat.attemptId}`, handleChat);
+        socket.off(`resume-exam-${activeAttemptForChat.attemptId}`, handleResume);
+      }
+      if (activeAttemptForChat._id) {
+        socket.off(`chat-${activeAttemptForChat._id}`, handleChat);
+        socket.off(`resume-exam-${activeAttemptForChat._id}`, handleResume);
+      }
+      socket.off('global-chat-message', handleChat);
     };
   }, [socket, activeAttemptForChat]);
+
+  // Global Socket Listener for Session Resumed Event
+  useEffect(() => {
+    if (!socket) return;
+    const handleResumedGlobal = () => {
+      fetchStudentData();
+    };
+    socket.on('student-exam-resumed', handleResumedGlobal);
+    return () => socket.off('student-exam-resumed', handleResumedGlobal);
+  }, [socket]);
+
+  // Automatic 3-second chat sync polling when chat modal is open
+  useEffect(() => {
+    if (!chatModalOpen || !activeAttemptForChat) return;
+    const targetId = activeAttemptForChat.attemptId || activeAttemptForChat._id;
+    if (!targetId) return;
+
+    const fetchChat = () => {
+      API.get(`/proctoring/chat/${targetId}`)
+        .then(res => {
+          const dbMsgs = res.data?.chatMessages || [];
+          if (dbMsgs.length > 0) {
+            setChatMessages(prev => {
+              let updated = [...prev];
+              dbMsgs.forEach(m => {
+                const exists = updated.some(x =>
+                  x.sender === m.sender &&
+                  x.timestamp === m.timestamp &&
+                  (x.message?.trim() === m.message?.trim() || (m.image && x.image === m.image))
+                );
+                if (!exists) updated.push(m);
+              });
+              return updated;
+            });
+          }
+        })
+        .catch(() => null);
+    };
+
+    fetchChat();
+    const interval = setInterval(fetchChat, 3000);
+    return () => clearInterval(interval);
+  }, [chatModalOpen, activeAttemptForChat]);
+
+  const dashboardChatScrollRef = useRef(null);
+
+  useEffect(() => {
+    if (dashboardChatScrollRef.current) {
+      dashboardChatScrollRef.current.scrollTop = dashboardChatScrollRef.current.scrollHeight;
+    }
+  }, [chatMessages, chatModalOpen]);
 
   const fetchStudentData = async () => {
     try {
@@ -113,20 +185,33 @@ const StudentDashboard = () => {
 
   // Open Chat Modal for Terminated Exam
   const handleOpenProctorChat = async (test) => {
-    if (!test.attemptId) {
+    const targetAttemptId = test.attemptId || test._id;
+    if (!targetAttemptId) {
       alert('No active session ID found for this examination.');
       return;
     }
     setActiveAttemptForChat(test);
     setChatModalOpen(true);
+
     if (socket) {
-      socket.emit('join-room', { roomId: test.attemptId, role: 'STUDENT', userName: user?.name || 'Candidate' });
+      socket.emit('join-room', { roomId: targetAttemptId, role: 'STUDENT', userName: user?.name || 'Candidate' });
     }
+
     try {
-      const res = await API.get(`/proctoring/chat/${test.attemptId}`);
-      setChatMessages(res.data?.chatMessages || []);
-    } catch (_) {
-      setChatMessages([]);
+      const res = await API.get(`/proctoring/chat/${targetAttemptId}`);
+      const fetchedMsgs = res.data?.chatMessages || [];
+      if (fetchedMsgs.length > 0) {
+        setChatMessages(prev => {
+          let updated = [...prev];
+          fetchedMsgs.forEach(m => {
+            const exists = updated.some(x => x.sender === m.sender && x.senderRole === m.senderRole && x.message?.trim() === m.message?.trim());
+            if (!exists) updated.push(m);
+          });
+          return updated;
+        });
+      }
+    } catch (err) {
+      console.error(err);
     }
   };
 
@@ -143,7 +228,10 @@ const StudentDashboard = () => {
     };
 
     socket.emit('send-chat', msg);
-    setChatMessages(prev => [...prev, msg]);
+    setChatMessages(prev => {
+      const isDup = prev.some(m => m.sender === msg.sender && m.senderRole === msg.senderRole && m.message?.trim() === msg.message?.trim());
+      return isDup ? prev : [...prev, msg];
+    });
     setChatInput('');
   };
 
@@ -160,14 +248,14 @@ const StudentDashboard = () => {
 
   // Filtered lists for specific section requirements
   // 1. Active Overview Tests: ONLY unsubmitted exams (ready to launch, in-progress, or scheduled)
-  const activeOverviewTests = upcomingTests.filter(t => t.userStatus !== 'SUBMITTED');
+  const activeOverviewTests = upcomingTests.filter(t => t.userStatus !== 'SUBMITTED' && t.userStatus !== 'AUTO_SUBMITTED');
 
   // 2. Completed / Attempted Exams: Exams submitted by candidate
-  const completedOverviewTests = upcomingTests.filter(t => t.userStatus === 'SUBMITTED');
+  const completedOverviewTests = upcomingTests.filter(t => t.userStatus === 'SUBMITTED' || t.userStatus === 'AUTO_SUBMITTED');
 
   // 3. Upcoming Tests Tab: Unattempted scheduled tests matching search/subject filters
   const upcomingFutureTests = upcomingTests.filter(t => {
-    const isUnattempted = t.userStatus !== 'SUBMITTED';
+    const isUnattempted = t.userStatus !== 'SUBMITTED' && t.userStatus !== 'AUTO_SUBMITTED';
     const matchesSearch = t.testName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       t.subject?.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesSubject = filterSubject === 'ALL' || t.subject === filterSubject;
@@ -427,7 +515,7 @@ const StudentDashboard = () => {
                       const isPastEnd = now > endDateObj;
                       const isBeforeStart = now < startDateObj;
 
-                      const isCompleted = test.userStatus === 'SUBMITTED';
+                      const isCompleted = test.userStatus === 'SUBMITTED' || test.userStatus === 'AUTO_SUBMITTED';
                       const isTerminated = test.userStatus === 'TERMINATED';
                       const isMissed = test.userStatus === 'MISSED' || (isPastEnd && !isCompleted && !isTerminated);
                       const isNotStartedYet = test.userStatus === 'NOT_STARTED_YET' || (isBeforeStart && !isCompleted && !isTerminated && !isMissed);
@@ -581,10 +669,11 @@ const StudentDashboard = () => {
                                   display: 'flex',
                                   alignItems: 'center',
                                   gap: '0.5rem',
-                                  boxShadow: '0 6px 20px rgba(99,102,241,0.3)'
+                                  background: isInProgress ? 'linear-gradient(135deg, #10b981, #059669)' : 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                                  boxShadow: isInProgress ? '0 6px 20px rgba(16,185,129,0.3)' : '0 6px 20px rgba(99,102,241,0.3)'
                                 }}
                               >
-                                <Play size={18} /> {isInProgress ? 'Resume Test' : 'Launch Test'} <ArrowRight size={16} />
+                                <Play size={18} /> {isInProgress ? '🔄 Resume Examination' : '🚀 Launch Examination'}
                               </button>
                             )}
                           </div>
@@ -968,28 +1057,48 @@ const StudentDashboard = () => {
           </div>
         </div>
 
-        <div style={{ height: '200px', overflowY: 'auto', border: '1px solid #cbd5e1', borderRadius: '10px', background: '#f8fafc', padding: '0.85rem', marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div ref={dashboardChatScrollRef} style={{ maxHeight: '420px', minHeight: '260px', overflowY: 'auto', border: '1px solid #cbd5e1', borderRadius: '10px', background: '#f8fafc', padding: '0.85rem', marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           {chatMessages.length > 0 ? (
-            chatMessages.map((msg, idx) => (
-              <div
-                key={idx}
-                style={{
-                  alignSelf: msg.senderRole === 'STUDENT' ? 'flex-end' : 'flex-start',
-                  background: msg.senderRole === 'STUDENT' ? '#6366f1' : '#ffffff',
-                  color: msg.senderRole === 'STUDENT' ? '#ffffff' : '#0f172a',
-                  border: msg.senderRole === 'STUDENT' ? 'none' : '1px solid #cbd5e1',
-                  padding: '0.45rem 0.85rem',
-                  borderRadius: '12px',
-                  maxWidth: '80%',
-                  fontSize: '0.825rem'
-                }}
-              >
-                <div style={{ fontSize: '0.675rem', opacity: 0.8, marginBottom: '0.1rem' }}>
-                  {msg.sender} ({msg.timestamp})
+            chatMessages.map((msg, idx) => {
+              const isFaculty = String(msg.senderRole || '').toUpperCase() === 'FACULTY' || String(msg.senderRole || '').toUpperCase() === 'PROCTOR';
+              return (
+                <div
+                  key={idx}
+                  style={{
+                    alignSelf: isFaculty ? 'flex-start' : 'flex-end',
+                    background: isFaculty ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                    color: isFaculty ? '#0f172a' : '#ffffff',
+                    border: `1.5px solid ${isFaculty ? '#4ade80' : '#4f46e5'}`,
+                    padding: '0.65rem 0.9rem',
+                    borderRadius: isFaculty ? '14px 14px 14px 2px' : '14px 14px 2px 14px',
+                    maxWidth: '85%',
+                    fontSize: '0.825rem',
+                    boxShadow: isFaculty ? '0 3px 10px rgba(22, 163, 74, 0.15)' : '0 2px 8px rgba(99,102,241,0.15)'
+                  }}
+                >
+                  {isFaculty ? (
+                    <div style={{ background: '#16a34a', color: '#ffffff', padding: '0.15rem 0.5rem', borderRadius: '5px', fontSize: '0.65rem', fontWeight: '900', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginBottom: '0.35rem', boxShadow: '0 2px 6px rgba(22,163,74,0.25)' }}>
+                      👨‍🏫 OFFICIAL FACULTY PROCTOR — {msg.sender || 'Faculty'} · {msg.timestamp}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.65rem', color: '#e0e7ff', fontWeight: '800', marginBottom: '0.2rem', textAlign: 'right' }}>
+                      👤 {msg.sender || 'Candidate'} (STUDENT) · {msg.timestamp}
+                    </div>
+                  )}
+                  <div style={{ lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontWeight: '600' }}>
+                    {msg.message}
+                  </div>
+                  {msg.image && (
+                    <div style={{ marginTop: '0.5rem', borderRadius: '10px', overflow: 'hidden', border: '1px solid #fca5a5', background: '#0f172a' }}>
+                      <div style={{ background: '#dc2626', color: '#ffffff', fontSize: '0.65rem', padding: '0.2rem 0.5rem', fontWeight: '800' }}>
+                        📸 PROCTORING SECURITY EVIDENCE SNAPSHOT ATTACHED
+                      </div>
+                      <img src={msg.image} alt="Proctoring Evidence" style={{ width: '100%', display: 'block', maxHeight: '240px', minHeight: '130px', objectFit: 'contain', background: '#0f172a' }} />
+                    </div>
+                  )}
                 </div>
-                {msg.message}
-              </div>
-            ))
+              );
+            })
           ) : (
             <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.8rem', marginTop: '3.5rem' }}>
               No messages sent yet. Message your proctor below to request session reactivation.

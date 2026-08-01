@@ -12,10 +12,14 @@ const violationSchema = new mongoose.Schema({
       'ESCAPE_KEY_EXIT_FULLSCREEN',
       'TAB_SWITCH', 
       'FOCUS_LOST', 
+      'WINDOW_BLUR',
+      'SECURITY_VIOLATION',
       'CAMERA_DISCONNECTED', 
       'MIC_DISCONNECTED', 
+      'MICROPHONE_DISCONNECTED',
       'SCREEN_SHARE_STOPPED', 
-      'MULTIPLE_LOGIN'
+      'MULTIPLE_LOGIN',
+      'MULTIPLE_SESSION'
     ], 
     required: true 
   },

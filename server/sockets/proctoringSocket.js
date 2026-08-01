@@ -1,4 +1,5 @@
 const TestAttempt = require('../models/TestAttempt');
+const mongoose = require('mongoose');
 
 const setupProctoringSocket = (io) => {
   io.on('connection', (socket) => {
@@ -12,25 +13,41 @@ const setupProctoringSocket = (io) => {
     });
 
     // Chat Message Relay (Student <-> Faculty)
-    socket.on('send-chat', async ({ attemptId, sender, senderRole, message }) => {
+    socket.on('send-chat', async ({ attemptId, sender, senderRole, message, image }) => {
       const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const chatPayload = {
         attemptId,
         sender,
         senderRole,
         message,
+        image,
         timestamp
       };
 
       io.emit(`chat-${attemptId}`, chatPayload);
       io.emit('global-chat-message', chatPayload);
 
-      // Persist in TestAttempt MongoDB document
       try {
-        await TestAttempt.updateOne(
-          { attemptId },
-          { $push: { chatMessages: { sender, senderRole, message, timestamp } } }
-        );
+        const isObjectId = mongoose.Types.ObjectId.isValid(attemptId);
+        const attemptDoc = await TestAttempt.findOne({
+          $or: [
+            { attemptId },
+            ...(isObjectId ? [{ _id: attemptId }] : [])
+          ]
+        });
+
+        if (attemptDoc) {
+          if (attemptDoc.attemptId && attemptDoc.attemptId !== attemptId) {
+            io.emit(`chat-${attemptDoc.attemptId}`, chatPayload);
+          }
+          if (attemptDoc._id && attemptDoc._id.toString() !== attemptId) {
+            io.emit(`chat-${attemptDoc._id.toString()}`, chatPayload);
+          }
+          await TestAttempt.updateOne(
+            { _id: attemptDoc._id },
+            { $push: { chatMessages: { sender, senderRole, message, image, timestamp } } }
+          );
+        }
       } catch (err) {
         console.error('[Chat Persist Warning]', err.message);
       }
@@ -50,7 +67,7 @@ const setupProctoringSocket = (io) => {
     socket.on('push-termination', ({ attemptId, reason }) => {
       io.emit(`terminate-${attemptId}`, { reason });
       // Broadcast globally so all faculty proctoring dashboards update instantly
-      io.emit('student-terminated', { attemptId, reason });
+      io.emit('student-terminated', { attemptId, _id: attemptId, reason });
     });
 
     // Student session ended (submitted or auto-submitted)

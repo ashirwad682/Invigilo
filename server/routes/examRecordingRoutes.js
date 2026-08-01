@@ -6,6 +6,7 @@ const {
   uploadRecording,
   getRecordings,
   getRecordingById,
+  streamRecordingFile,
   submitReview,
   deleteRecording
 } = require('../controllers/examRecordingController');
@@ -31,6 +32,9 @@ const upload = multer({
   storage: tempStorage,
   limits: { fileSize: 500 * 1024 * 1024 } // 500 MB max
 });
+
+// Stream WebM Video with HTTP Range headers
+router.get('/stream', streamRecordingFile);
 
 // Student screen recording upload on exam completion / termination
 router.post('/upload', protect, authorize('STUDENT'), upload.single('recording'), uploadRecording);

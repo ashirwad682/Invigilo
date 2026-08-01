@@ -135,6 +135,70 @@ const createQuestion = async (req, res) => {
   }
 };
 
+// @desc    Batch Create Questions (Save imported questions to Question Bank in MongoDB)
+// @route   POST /api/faculty/questions/batch
+// @access  Private (FACULTY, INSTITUTE, ADMIN)
+const createBatchQuestions = async (req, res) => {
+  try {
+    const rawQuestions = Array.isArray(req.body) ? req.body : (req.body.questions || []);
+    if (!Array.isArray(rawQuestions) || rawQuestions.length === 0) {
+      return res.status(400).json({ message: 'No questions provided for batch creation.' });
+    }
+
+    const savedQuestions = [];
+    for (const q of rawQuestions) {
+      if (!q.questionText || !q.questionText.trim()) continue;
+      const cleanText = q.questionText.trim();
+
+      let questionDoc = await Question.findOne({
+        instituteId: req.user.instituteId,
+        questionText: { $regex: new RegExp('^' + escapeRegExp(cleanText) + '$', 'i') }
+      });
+
+      if (questionDoc) {
+        questionDoc.questionType = q.questionType || questionDoc.questionType;
+        questionDoc.section = q.section || questionDoc.section;
+        questionDoc.options = q.options && q.options.length > 0 ? q.options : questionDoc.options;
+        questionDoc.correctAnswer = q.correctAnswer || questionDoc.correctAnswer;
+        questionDoc.marks = Number(q.marks) || questionDoc.marks;
+        questionDoc.negativeMarks = Number(q.negativeMarks) || questionDoc.negativeMarks;
+        questionDoc.explanation = q.explanation || questionDoc.explanation;
+        await questionDoc.save();
+      } else {
+        questionDoc = await Question.create({
+          instituteId: req.user.instituteId,
+          facultyId: req.user._id,
+          questionType: q.questionType || 'MCQ_SINGLE',
+          questionText: cleanText,
+          section: q.section || 'Section A',
+          options: q.options || [],
+          correctAnswer: q.correctAnswer || '',
+          explanation: q.explanation || '',
+          difficulty: q.difficulty || 'Medium',
+          marks: Number(q.marks) || 2,
+          negativeMarks: Number(q.negativeMarks) || 0.5,
+          codeLanguage: q.codeLanguage || 'python',
+          codeTemplate: q.codeTemplate || '',
+          subQuestions: q.subQuestions || []
+        });
+      }
+      savedQuestions.push(questionDoc);
+    }
+
+    console.log(`[Batch Questions Saved] Successfully saved/updated ${savedQuestions.length} questions in MongoDB database.`);
+
+    return res.status(201).json({
+      success: true,
+      message: `Successfully saved ${savedQuestions.length} imported questions with answer keys to MongoDB Question Bank`,
+      count: savedQuestions.length,
+      questions: savedQuestions
+    });
+  } catch (error) {
+    console.error('[Batch Create Questions Error]', error);
+    return res.status(500).json({ message: 'Failed to batch save questions to MongoDB' });
+  }
+};
+
 // @desc    Update Question in Bank
 // @route   PUT /api/faculty/questions/:questionId
 // @access  Private (FACULTY, INSTITUTE, ADMIN)
@@ -533,7 +597,11 @@ const updateTest = async (req, res) => {
 
     const updateFields = req.body;
     Object.keys(updateFields).forEach(key => {
-      if (updateFields[key] !== undefined) {
+      if (key === 'securityConfig' && typeof updateFields.securityConfig === 'object') {
+        test.securityConfig = { ...(test.securityConfig || {}), ...updateFields.securityConfig };
+      } else if (key === 'certificateConfig' && typeof updateFields.certificateConfig === 'object') {
+        test.certificateConfig = { ...(test.certificateConfig || {}), ...updateFields.certificateConfig };
+      } else if (updateFields[key] !== undefined) {
         test[key] = updateFields[key];
       }
     });
@@ -554,7 +622,7 @@ const updateTest = async (req, res) => {
     return res.json({ message: 'Test updated successfully', test });
   } catch (error) {
     console.error('[Update Test Error]', error);
-    return res.status(500).json({ message: 'Failed to update test' });
+    return res.status(500).json({ message: error.message || 'Failed to update test' });
   }
 };
 
@@ -567,8 +635,9 @@ const deleteTest = async (req, res) => {
     const test = await Test.findById(testId);
     if (!test) return res.status(404).json({ message: 'Examination not found' });
 
-    await TestAttempt.deleteMany({ testId });
-    await Result.deleteMany({ testId });
+    const queryId = test._id;
+    await TestAttempt.deleteMany({ $or: [{ testId: queryId }, { testId }] }).catch(() => null);
+    await Result.deleteMany({ $or: [{ testId: queryId }, { testId }] }).catch(() => null);
     await Test.findByIdAndDelete(testId);
 
     await AuditLog.create({
@@ -732,6 +801,7 @@ const exportResultsReport = async (req, res) => {
 module.exports = {
   getFacultyDashboard,
   createQuestion,
+  createBatchQuestions,
   updateQuestion,
   deleteQuestion,
   getQuestions,

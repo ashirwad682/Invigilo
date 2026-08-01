@@ -7,7 +7,7 @@ import {
   Monitor, AlertTriangle, ShieldCheck, XCircle, Send, RotateCcw,
   MessageSquare, BookOpen, Clock, BarChart2, Shield, Wifi, Eye,
   Search, Filter, ArrowUpDown, ChevronRight, Play, Pause, AlertCircle,
-  CheckCircle, User, Video, Mic, Maximize2, RefreshCw, Radio, Layers
+  CheckCircle, User, Video, Mic, Maximize2, RefreshCw, Radio, Layers, Camera
 } from 'lucide-react';
 
 /* ─── helpers ──────────────────────────────────────────────── */
@@ -55,6 +55,90 @@ const calculateRisk = (attempt) => {
   }
 
   return { score, level, badgeColor, badgeBg, borderColor, tabSwitches, fullscreenExits, faceWarnings };
+};
+
+const ProctoringFeedCanvas = ({ studentName, reason, canvasRef }) => {
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animId;
+    let frame = 0;
+
+    const render = () => {
+      frame++;
+      const w = canvas.width;
+      const h = canvas.height;
+
+      ctx.fillStyle = '#0b0f19';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 30) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 30) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      const centerX = w / 2;
+      const centerY = h / 2 - 10;
+      
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath(); ctx.arc(centerX, centerY - 10, 42, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(centerX, centerY - 20, 20, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath(); ctx.arc(centerX, centerY + 32, 34, Math.PI, 0); ctx.fill();
+
+      const boxW = 160;
+      const boxH = 130;
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(centerX - boxW / 2, centerY - 65, boxW, boxH);
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(centerX - boxW / 2, centerY - 88, boxW, 22);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠️ VIOLATION LOGGED', centerX, centerY - 73);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillRect(0, h - 42, w, 42);
+
+      const pulse = Math.sin(frame * 0.1) > 0;
+      ctx.fillStyle = pulse ? '#ef4444' : '#7f1d1d';
+      ctx.beginPath(); ctx.arc(20, h - 21, 6, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`REC · ${studentName || 'Candidate'}`, 34, h - 17);
+
+      ctx.fillStyle = '#f87171';
+      ctx.font = '11px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(reason || 'ESC Key / Fullscreen Exit', w - 15, h - 17);
+
+      animId = requestAnimationFrame(render);
+    };
+
+    render();
+    return () => cancelAnimationFrame(animId);
+  }, [studentName, reason, canvasRef]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={480}
+      height={230}
+      style={{ width: '100%', height: '210px', borderRadius: '12px', background: '#0b0f19', border: '1px solid #cbd5e1', display: 'block' }}
+    />
+  );
 };
 
 const ProgressBar = ({ value, max, color = '#6366f1' }) => {
@@ -176,6 +260,40 @@ const LiveProctoring = () => {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [chatStore, setChatStore] = useState({});
+  const [attemptRecordingUrl, setAttemptRecordingUrl] = useState(null);
+
+  useEffect(() => {
+    if (!selectedAttempt || !isChatModalOpen) {
+      setAttemptRecordingUrl(null);
+      return;
+    }
+
+    if (selectedAttempt.recordingUrl) {
+      setAttemptRecordingUrl(selectedAttempt.recordingUrl);
+      return;
+    }
+
+    const testIdToUse = selectedAttempt.testId || selectedAttempt.examId;
+    const queryParams = { studentName: selectedAttempt.studentName };
+    if (testIdToUse) queryParams.examId = testIdToUse;
+
+    API.get('/exam-recordings', { params: queryParams })
+      .then(res => {
+        const recs = res.data?.recordings || [];
+        const match = recs.find(r =>
+          r.attemptId === selectedAttempt.attemptId ||
+          String(r.examId?._id || r.examId) === String(testIdToUse) ||
+          r.testIdStr === String(testIdToUse) ||
+          r.studentName?.toLowerCase().includes(selectedAttempt.studentName?.toLowerCase())
+        );
+        if (match && match.filePath) {
+          setAttemptRecordingUrl(match.filePath);
+        } else if (recs.length > 0 && recs[0].filePath) {
+          setAttemptRecordingUrl(recs[0].filePath);
+        }
+      })
+      .catch(() => null);
+  }, [selectedAttempt, isChatModalOpen]);
   
   // Real-time security event feed
   const [securityEvents, setSecurityEvents] = useState([]);
@@ -207,28 +325,33 @@ const LiveProctoring = () => {
   useEffect(() => {
     if (!socket) return;
 
-    const handleTerminated = ({ attemptId, reason }) => {
-      setSessions(prev => prev.map(s =>
-        s.attemptId === attemptId
-          ? { ...s, status: 'TERMINATED', terminationReason: reason || s.terminationReason }
-          : s
-      ));
+    const handleTerminated = ({ attemptId, _id, reason }) => {
+      setSessions(prev => prev.map(s => {
+        const matches = (attemptId && (s.attemptId === attemptId || s._id === attemptId || String(s._id) === String(attemptId))) ||
+                        (_id && (s.attemptId === _id || s._id === _id || String(s._id) === String(_id)));
+        return matches
+          ? { ...s, status: 'TERMINATED', terminationReason: reason || s.terminationReason || 'Security Violation' }
+          : s;
+      }));
       addSecurityEvent({
-        attemptId,
+        attemptId: attemptId || _id,
         type: 'EXAM_TERMINATED',
         severity: 'CRITICAL',
-        description: `Session terminated: ${reason || 'Violation'}`,
+        description: `Session terminated: ${reason || 'Fullscreen exit / security violation'}`,
         timestamp: new Date().toLocaleTimeString()
       });
-      setTimeout(fetchLiveFeed, 500);
+      setTimeout(fetchLiveFeed, 300);
     };
 
-    const handleResumed = ({ attemptId }) => {
-      setSessions(prev => prev.map(s =>
-        s.attemptId === attemptId
-          ? { ...s, status: 'IN_PROGRESS' }
-          : s
-      ));
+    const handleResumed = ({ attemptId, _id, testId, studentId }) => {
+      setSessions(prev => prev.map(s => {
+        const sStudentId = typeof s.studentId === 'object' ? s.studentId._id : s.studentId;
+        const sTestId = typeof s.testId === 'object' ? s.testId._id : s.testId;
+        const matches = (attemptId && (s.attemptId === attemptId || s._id === attemptId)) ||
+                        (_id && (s.attemptId === _id || s._id === _id)) ||
+                        (studentId && testId && sStudentId === studentId && sTestId === testId);
+        return matches ? { ...s, status: 'IN_PROGRESS', terminationReason: '' } : s;
+      }));
       addSecurityEvent({
         attemptId,
         type: 'EXAM_RESUMED',
@@ -236,7 +359,7 @@ const LiveProctoring = () => {
         description: `Exam session resumed by faculty proctor`,
         timestamp: new Date().toLocaleTimeString()
       });
-      setTimeout(fetchLiveFeed, 500);
+      setTimeout(fetchLiveFeed, 300);
     };
 
     const handleGlobalChat = (msg) => {
@@ -244,6 +367,22 @@ const LiveProctoring = () => {
         ...prev,
         [msg.attemptId]: [...(prev[msg.attemptId] || []), msg]
       }));
+      setSessions(prev => prev.map(s => {
+        if (s.attemptId === msg.attemptId || s._id === msg.attemptId) {
+          const updatedChat = [...(s.chatMessages || []), msg];
+          return { ...s, chatMessages: updatedChat, hasUnreadChat: true };
+        }
+        return s;
+      }));
+      if (msg.senderRole === 'STUDENT') {
+        addSecurityEvent({
+          attemptId: msg.attemptId,
+          type: 'STUDENT_CHAT',
+          severity: 'INFO',
+          description: `💬 Chat message from ${msg.sender}: "${msg.message?.slice(0, 45)}${(msg.message?.length > 45) ? '...' : ''}"`,
+          timestamp: new Date().toLocaleTimeString()
+        });
+      }
     };
 
     const handleSubmitted = ({ attemptId, studentName }) => {
@@ -289,7 +428,10 @@ const LiveProctoring = () => {
     if (!socket || !selectedAttempt) return;
     const handleChat = (data) => {
       if (data.attemptId === selectedAttempt.attemptId) {
-        setChatMessages(prev => [...prev, data]);
+        setChatMessages(prev => {
+          const isDup = prev.some(m => m.sender === data.sender && m.message === data.message && m.timestamp === data.timestamp);
+          return isDup ? prev : [...prev, data];
+        });
       }
     };
     socket.on(`chat-${selectedAttempt.attemptId}`, handleChat);
@@ -347,11 +489,29 @@ const LiveProctoring = () => {
 
   const handleResumeExam = async (attempt) => {
     try {
-      await API.post('/proctoring/resume', { attemptId: attempt.attemptId, reason: resumeReason });
-      if (socket) socket.emit('resume-student-exam', { attemptId: attempt.attemptId });
+      const studentIdStr = typeof attempt.studentId === 'object' ? (attempt.studentId._id || attempt.studentId.id) : attempt.studentId;
+      const testIdStr = typeof attempt.testId === 'object' ? (attempt.testId._id || attempt.testId.id) : attempt.testId;
+      const attemptIdStr = attempt.attemptId || (typeof attempt._id === 'object' ? attempt._id.toString() : attempt._id);
+
+      await API.post('/proctoring/resume', {
+        attemptId: attemptIdStr,
+        studentId: studentIdStr,
+        testId: testIdStr,
+        reason: resumeReason
+      });
+      if (socket) {
+        socket.emit('resume-student-exam', {
+          attemptId: attemptIdStr,
+          studentId: studentIdStr,
+          testId: testIdStr
+        });
+      }
       setIsResumeModalOpen(false);
       fetchLiveFeed();
-    } catch (err) { alert('Failed to resume exam session.'); }
+    } catch (err) {
+      console.error(err);
+      alert('Failed to resume exam session: ' + (err.response?.data?.message || err.message));
+    }
   };
 
   const handleOpenChat = async (attempt) => {
@@ -368,19 +528,92 @@ const LiveProctoring = () => {
   const handleSendChat = async (e) => {
     e.preventDefault();
     if (!chatInput.trim() || !selectedAttempt) return;
+    const targetAttemptId = selectedAttempt.attemptId || selectedAttempt._id;
     const msg = {
-      attemptId: selectedAttempt.attemptId,
+      attemptId: targetAttemptId,
       sender: user?.name || 'Faculty Proctor',
       senderRole: 'FACULTY',
-      message: chatInput,
+      message: chatInput.trim(),
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
-    if (socket) socket.emit('send-chat', msg);
-    setChatMessages(prev => [...prev, msg]);
     setChatInput('');
+    setChatMessages(prev => [...prev, msg]);
+
+    if (socket && socket.connected) {
+      socket.emit('send-chat', msg);
+    }
     try {
       await API.post('/proctoring/chat', msg);
     } catch (err) { console.error(err); }
+  };
+
+  const chatVideoRef = useRef(null);
+
+  const handleCaptureAndSendEvidence = async () => {
+    if (!selectedAttempt) return;
+
+    let snapshotDataUrl = null;
+
+    if (chatVideoRef.current) {
+      try {
+        const el = chatVideoRef.current;
+        const canvas = document.createElement('canvas');
+        canvas.width = el.videoWidth || el.width || 640;
+        canvas.height = el.videoHeight || el.height || 360;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
+
+        // Security Watermark Overlay
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.9)';
+        ctx.fillRect(0, canvas.height - 42, canvas.width, 42);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText(`EXAMSHILD EVIDENTIARY SNAPSHOT · Candidate: ${selectedAttempt.studentName || 'Candidate'} · ${new Date().toLocaleTimeString()}`, 15, canvas.height - 16);
+
+        snapshotDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      } catch (err) {
+        console.warn('Canvas capture fallback to SVG:', err.message);
+      }
+    }
+
+    if (!snapshotDataUrl || snapshotDataUrl === 'data:,') {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
+        <rect width="600" height="340" fill="#0f172a" rx="16"/>
+        <rect x="20" y="20" width="560" height="300" fill="#1e293b" rx="12" stroke="#ef4444" stroke-width="2"/>
+        <circle cx="300" cy="100" r="35" fill="#fee2e2"/>
+        <text x="300" y="112" font-family="sans-serif" font-weight="bold" font-size="30" text-anchor="middle" fill="#ef4444">⚠️</text>
+        <text x="300" y="175" font-family="sans-serif" font-weight="bold" font-size="18" text-anchor="middle" fill="#ffffff">EVIDENTIARY PROCTORING SNAPSHOT</text>
+        <text x="300" y="205" font-family="sans-serif" font-weight="bold" font-size="13" text-anchor="middle" fill="#94a3b8">Candidate: ${selectedAttempt.studentName || 'Candidate'}</text>
+        <text x="300" y="230" font-family="sans-serif" font-weight="bold" font-size="12" text-anchor="middle" fill="#f87171">Reason: ${selectedAttempt.terminationReason || 'Security Policy Event / Fullscreen Exit'}</text>
+        <rect x="50" y="260" width="500" height="35" fill="#ef4444" rx="8"/>
+        <text x="300" y="282" font-family="sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#ffffff">EXAMSHILD EVIDENTIARY SNAPSHOT · ${new Date().toLocaleTimeString()} · PROCTOR ATTACHMENT</text>
+      </svg>`;
+      snapshotDataUrl = `data:image/svg+xml;base64,${window.btoa(unescape(encodeURIComponent(svg)))}`;
+    }
+
+    const targetAttemptId = selectedAttempt.attemptId || selectedAttempt._id;
+    const msg = {
+      attemptId: targetAttemptId,
+      sender: user?.name || 'Faculty Proctor',
+      senderRole: 'FACULTY',
+      message: `📸 PROCTORING SECURITY EVIDENCE ATTACHED:\nReason: ${selectedAttempt.terminationReason || 'Security Policy Event / Fullscreen Exit'}`,
+      image: snapshotDataUrl,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+
+    setChatMessages(prev => {
+      const isDup = prev.some(m => m.sender === msg.sender && m.timestamp === msg.timestamp && m.message === msg.message);
+      return isDup ? prev : [...prev, msg];
+    });
+
+    if (socket && socket.connected) {
+      socket.emit('send-chat', msg);
+    }
+    try {
+      await API.post('/proctoring/chat', msg);
+    } catch (err) {
+      console.error('[Send Chat API Error]', err);
+    }
   };
 
   // Top level statistics calculation
@@ -645,11 +878,10 @@ const LiveProctoring = () => {
                           </div>
                           <div>
                             <div style={{ fontSize: '0.95rem', fontWeight: '900', color: '#0f172a' }}>{s.studentName}</div>
-                            {s.studentIdCode && (
-                              <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '600' }}>
-                                Roll: <code style={{ color: '#6366f1' }}>{s.studentIdCode}</code>
-                              </div>
-                            )}
+                            <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '600', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.1rem' }}>
+                              {s.studentIdCode && <span>Roll: <code style={{ color: '#6366f1' }}>{s.studentIdCode}</code></span>}
+                              <span>TEST ID: <code style={{ color: '#059669', background: '#ecfdf5', padding: '0.05rem 0.35rem', borderRadius: '4px', border: '1px solid #a7f3d0' }}>{s.testCode || (s.testId ? String(s.testId).slice(-6).toUpperCase() : 'EXAM_SYS')}</code></span>
+                            </div>
                           </div>
                         </div>
 
@@ -701,17 +933,30 @@ const LiveProctoring = () => {
 
                       {/* Action Buttons Row */}
                       {s.status === 'TERMINATED' ? (
-                        <button
-                          onClick={() => { setSelectedAttempt(s); setIsResumeModalOpen(true); }}
-                          style={{
-                            width: '100%', padding: '0.55rem', borderRadius: '8px',
-                            background: 'linear-gradient(135deg, #10b981, #059669)',
-                            color: '#ffffff', border: 'none', fontWeight: '800', fontSize: '0.775rem',
-                            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem'
-                          }}
-                        >
-                          <RotateCcw size={14} /> Resume Terminated Session
-                        </button>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                          <button
+                            onClick={() => handleOpenChat(s)}
+                            style={{
+                              padding: '0.55rem', borderRadius: '8px',
+                              background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                              color: '#ffffff', border: 'none', fontWeight: '800', fontSize: '0.775rem',
+                              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem'
+                            }}
+                          >
+                            💬 Chat {chatStore[s.attemptId]?.length > 0 && `(${chatStore[s.attemptId].length})`}
+                          </button>
+                          <button
+                            onClick={() => { setSelectedAttempt(s); setIsResumeModalOpen(true); }}
+                            style={{
+                              padding: '0.55rem', borderRadius: '8px',
+                              background: 'linear-gradient(135deg, #10b981, #059669)',
+                              color: '#ffffff', border: 'none', fontWeight: '800', fontSize: '0.775rem',
+                              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem'
+                            }}
+                          >
+                            <RotateCcw size={14} /> Resume Session
+                          </button>
+                        </div>
                       ) : (
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '0.4rem' }}>
                           <button
@@ -886,46 +1131,133 @@ const LiveProctoring = () => {
         </Modal>
       )}
 
-      {/* ── MODAL 4: BI-DIRECTIONAL LIVE CHAT DRAWER ─────────────────────── */}
+      {/* ── MODAL 4: BI-DIRECTIONAL LIVE CHAT & RECORDING EVIDENCE DRAWER ─── */}
       {isChatModalOpen && selectedAttempt && (
-        <Modal isOpen={true} onClose={() => setIsChatModalOpen(false)} title={`Live Chat with ${selectedAttempt.studentName}`}>
-          <div style={{ height: '360px', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ flex: 1, overflowY: 'auto', padding: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '1rem' }}>
-              {chatMessages.length > 0 ? (
-                chatMessages.map((m, i) => (
-                  <div key={i} style={{ alignSelf: m.senderRole === 'FACULTY' ? 'flex-end' : 'flex-start', maxWidth: '80%' }}>
-                    <div style={{
-                      background: m.senderRole === 'FACULTY' ? '#6366f1' : '#ffffff',
-                      color: m.senderRole === 'FACULTY' ? '#ffffff' : '#0f172a',
-                      border: m.senderRole === 'FACULTY' ? 'none' : '1px solid #cbd5e1',
-                      padding: '0.55rem 0.85rem', borderRadius: '12px', fontSize: '0.825rem', fontWeight: '600'
-                    }}>
-                      {m.message}
-                    </div>
-                    <span style={{ fontSize: '0.65rem', color: '#94a3b8', display: 'block', marginTop: '0.15rem', textAlign: m.senderRole === 'FACULTY' ? 'right' : 'left' }}>
-                      {m.sender} · {m.timestamp}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <div style={{ textTransform: 'uppercase', fontSize: '0.725rem', color: '#94a3b8', textAlign: 'center', margin: 'auto', fontWeight: '800' }}>
-                  No messages yet. Send a message to start conversation.
+        <Modal isOpen={true} onClose={() => setIsChatModalOpen(false)} title={`Live Chat & Evidence Inspector — ${selectedAttempt.studentName}`} style={{ maxWidth: '960px', width: '92vw' }}>
+          <div style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', height: '480px' }}>
+            
+            {/* Left Column: Proctoring Video Player & Evidence Capture */}
+            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '1.25rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <div>
+                <div style={{ fontSize: '0.825rem', fontWeight: '800', color: '#0f172a', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Video size={16} color="#6366f1" /> Candidate Recording Feed
+                  </span>
+                  <span style={{ fontSize: '0.675rem', background: '#fee2e2', color: '#dc2626', padding: '0.2rem 0.6rem', borderRadius: '999px', fontWeight: '800', border: '1px solid #fca5a5' }}>
+                    {selectedAttempt.status === 'TERMINATED' ? '⛔ TERMINATED' : '🟢 ACTIVE STREAM'}
+                  </span>
                 </div>
-              )}
+
+                {/* HTML5 Video Element for Recording playback OR Animated AI Canvas */}
+                <div style={{ position: 'relative', width: '100%', height: '210px', borderRadius: '12px', overflow: 'hidden', border: '1px solid #cbd5e1', marginBottom: '1rem', background: '#0b0f19' }}>
+                  {attemptRecordingUrl ? (
+                    <video
+                      ref={chatVideoRef}
+                      crossOrigin="anonymous"
+                      src={`http://localhost:5005/api/exam-recordings/stream?attemptId=${selectedAttempt.attemptId}`}
+                      controls
+                      autoPlay
+                      loop
+                      muted
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  ) : (
+                    <ProctoringFeedCanvas
+                      studentName={selectedAttempt.studentName}
+                      reason={selectedAttempt.terminationReason}
+                      canvasRef={chatVideoRef}
+                    />
+                  )}
+                  <div style={{ position: 'absolute', top: '0.5rem', left: '0.5rem', background: 'rgba(15, 23, 42, 0.85)', color: '#fff', padding: '0.25rem 0.6rem', borderRadius: '6px', fontSize: '0.675rem', fontWeight: '800' }}>
+                    {attemptRecordingUrl ? '📹 RECORDED WEBM FEED' : '🎥 LIVE AI SURVEILLANCE FEED'}
+                  </div>
+                </div>
+
+                {/* Incident Logged Box */}
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem', fontSize: '0.775rem' }}>
+                  <div style={{ fontWeight: '800', color: '#dc2626', marginBottom: '0.2rem' }}>
+                    🚨 Incident Logged: {selectedAttempt.terminationReason || 'Fullscreen exit / Security Event'}
+                  </div>
+                  <div style={{ color: '#64748b', fontSize: '0.725rem', display: 'flex', gap: '0.85rem' }}>
+                    <span>Candidate: <strong>{selectedAttempt.studentName}</strong></span>
+                    <span>TEST ID: <strong style={{ color: '#059669', background: '#ecfdf5', padding: '0.05rem 0.35rem', borderRadius: '4px', border: '1px solid #a7f3d0' }}>{selectedAttempt.testCode || (selectedAttempt.testId ? String(selectedAttempt.testId).slice(-6).toUpperCase() : 'EXAM_SYS')}</strong></span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Button: Capture & Send Evidence Screenshot */}
+              <button
+                onClick={handleCaptureAndSendEvidence}
+                style={{
+                  width: '100%',
+                  padding: '0.75rem',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #10b981, #059669)',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontWeight: '800',
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justify: 'center',
+                  gap: '0.5rem',
+                  boxShadow: '0 4px 14px rgba(16,185,129,0.3)'
+                }}
+              >
+                <Camera size={16} /> 📸 Capture & Send Evidence to Student
+              </button>
             </div>
 
-            <form onSubmit={handleSendChat} style={{ display: 'flex', gap: '0.5rem' }}>
-              <input
-                type="text"
-                placeholder="Type message to candidate..."
-                value={chatInput}
-                onChange={e => setChatInput(e.target.value)}
-                style={{ flex: 1, padding: '0.6rem 0.85rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', fontWeight: '600' }}
-              />
-              <button type="submit" className="btn btn-primary" style={{ padding: '0.6rem 1.1rem', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Send size={15} /> Send
-              </button>
-            </form>
+            {/* Right Column: Live Chat Log & Evidence Attachment Renderer */}
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%' }}>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem', background: '#f8fafc', borderRadius: '12px', border: '1px solid #cbd5e1', marginBottom: '1rem', maxHeight: '400px' }}>
+                {chatMessages.length > 0 ? (
+                  chatMessages.map((m, i) => (
+                    <div key={i} style={{ alignSelf: m.senderRole === 'FACULTY' ? 'flex-end' : 'flex-start', maxWidth: '85%' }}>
+                      <div style={{
+                        background: m.senderRole === 'FACULTY' ? 'linear-gradient(135deg, #6366f1, #4f46e5)' : '#ffffff',
+                        color: m.senderRole === 'FACULTY' ? '#ffffff' : '#0f172a',
+                        border: m.senderRole === 'FACULTY' ? 'none' : '1px solid #cbd5e1',
+                        padding: '0.6rem 0.9rem', borderRadius: m.senderRole === 'FACULTY' ? '14px 14px 2px 14px' : '14px 14px 14px 2px',
+                        fontSize: '0.825rem', fontWeight: '600',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+                      }}>
+                        {m.message}
+                        
+                        {/* Evidence Image Attachment */}
+                        {m.image && (
+                          <div style={{ marginTop: '0.6rem', borderRadius: '8px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.4)', background: '#000' }}>
+                            <img src={m.image} alt="Proctoring Evidence Snapshot" style={{ width: '100%', display: 'block', maxHeight: '160px', objectFit: 'cover' }} />
+                          </div>
+                        )}
+                      </div>
+                      <span style={{ fontSize: '0.65rem', color: '#94a3b8', display: 'block', marginTop: '0.15rem', textAlign: m.senderRole === 'FACULTY' ? 'right' : 'left' }}>
+                        {m.sender} ({m.senderRole}) · {m.timestamp}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div style={{ textTransform: 'uppercase', fontSize: '0.75rem', color: '#94a3b8', textAlign: 'center', margin: 'auto', fontWeight: '800' }}>
+                    No messages yet. Click "Capture & Send Evidence" to attach video proof.
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleSendChat} style={{ display: 'flex', gap: '0.5rem' }}>
+                <input
+                  type="text"
+                  placeholder="Type message to candidate..."
+                  value={chatInput}
+                  onChange={e => setChatInput(e.target.value)}
+                  style={{ flex: 1, padding: '0.65rem 0.9rem', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.85rem', fontWeight: '600' }}
+                />
+                <button type="submit" className="btn btn-primary" style={{ padding: '0.65rem 1.2rem', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: '800' }}>
+                  <Send size={15} /> Send
+                </button>
+              </form>
+            </div>
+
           </div>
         </Modal>
       )}

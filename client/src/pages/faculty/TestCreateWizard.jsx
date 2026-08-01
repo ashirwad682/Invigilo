@@ -26,13 +26,19 @@ import {
   Copy,
   AlertTriangle,
   Lock,
-  Sparkles
+  Sparkles,
+  Target,
+  CheckSquare,
+  X
 } from 'lucide-react';
 
 const TestCreateWizard = () => {
   const [step, setStep] = useState(1);
   const [availableQuestions, setAvailableQuestions] = useState([]);
   const [customQuestions, setCustomQuestions] = useState([]);
+  const [showImportReviewModal, setShowImportReviewModal] = useState(false);
+  const [importReviewQuestions, setImportReviewQuestions] = useState([]);
+  const [importSourceInfo, setImportSourceInfo] = useState('');
   const [selectedQuestionIds, setSelectedQuestionIds] = useState([]);
   const [showPreview, setShowPreview] = useState(false);
   const [builderTab, setBuilderTab] = useState('bank'); // 'bank' | 'manual' | 'import' | 'paste'
@@ -223,6 +229,156 @@ const TestCreateWizard = () => {
     });
   };
 
+  // Helper: Clean double prefixes like "(A) A. ", "A. ", "(B) B. " from option strings
+  const cleanOptionText = (text, optionKey = '') => {
+    if (!text) return '';
+    let str = String(text).trim();
+    // Strip leading prefixes like "A. ", "A) ", "(A) ", "a. ", "1. ", "1) ", "A: "
+    str = str.replace(/^(\([A-Za-d0-9]+\)|[A-Za-d0-9]+[.:)]\s*)+/i, '').trim();
+    return str || String(text).trim();
+  };
+
+  // Helper: Normalize section names to Section A / B / C strictly based on question type
+  const normalizeSectionName = (sec, qType = '', hasOptions = false) => {
+    const typeStr = (qType || '').toUpperCase();
+    if (typeStr === 'CODING') return 'Section C';
+    if (['FILL_BLANK', 'TRUE_FALSE', 'SUBJECTIVE', 'DESCRIPTIVE', 'COMPREHENSION'].includes(typeStr)) return 'Section B';
+    if (['MCQ_SINGLE', 'MCQ_MULTI'].includes(typeStr) || hasOptions) return 'Section A';
+
+    if (!sec) return 'Section A';
+    const str = String(sec).toUpperCase().trim();
+    if (str.includes('PART_A') || str.includes('PART A') || str.includes('SECTION A')) return 'Section A';
+    if (str.includes('PART_B') || str.includes('PART B') || str.includes('SECTION B')) return 'Section B';
+    if (str.includes('PART_C') || str.includes('PART C') || str.includes('SECTION C')) return 'Section C';
+    return 'Section A';
+  };
+
+  // Helper: Automatically detect correct option letter ID from question data
+  const detectCorrectOptionId = (q, opts) => {
+    if (!opts || opts.length === 0) return 'a';
+
+    const explicitCorrect = opts.find(o => o.isCorrect || o.correct);
+    if (explicitCorrect) return (explicitCorrect.optionId || 'a').toLowerCase();
+
+    const ansKey = String(q.correctAnswer || q.correct_option || q.answer || q.correct || '').trim();
+    if (!ansKey) return 'a';
+
+    if (/^[A-Za-z]$/.test(ansKey)) {
+      return ansKey.toLowerCase();
+    }
+
+    const matchLetter = ansKey.match(/^([A-Da-d])[.:)\s]/);
+    if (matchLetter) {
+      return matchLetter[1].toLowerCase();
+    }
+
+    const cleanAnsText = cleanOptionText(ansKey).toLowerCase();
+    const matchedByText = opts.find(o => {
+      const cleanOptTxt = cleanOptionText(o.text).toLowerCase();
+      return cleanOptTxt === cleanAnsText || (cleanAnsText.length > 3 && cleanOptTxt.includes(cleanAnsText)) || (cleanOptTxt.length > 3 && cleanAnsText.includes(cleanOptTxt));
+    });
+    if (matchedByText) {
+      return (matchedByText.optionId || 'a').toLowerCase();
+    }
+
+    return 'a';
+  };
+
+  // Open Interactive Review Modal for Setting Correct Options & Auto-Evaluation Rules
+  const openImportReviewModal = (extractedQuestions, sourceName) => {
+    if (!extractedQuestions || extractedQuestions.length === 0) {
+      alert('No valid questions found in file or text.');
+      return;
+    }
+
+    const formatted = extractedQuestions.map((q, idx) => {
+      let opts = q.options || [];
+      if ((!opts || opts.length === 0) && (q.questionType === 'MCQ_SINGLE' || q.questionType === 'MCQ_MULTI' || !q.questionType)) {
+        opts = [
+          { optionId: 'a', text: 'Option A', isCorrect: true },
+          { optionId: 'b', text: 'Option B', isCorrect: false },
+          { optionId: 'c', text: 'Option C', isCorrect: false },
+          { optionId: 'd', text: 'Option D', isCorrect: false }
+        ];
+      }
+
+      const detectedId = detectCorrectOptionId(q, opts);
+      opts = opts.map(o => ({
+        ...o,
+        optionId: (o.optionId || 'a').toLowerCase(),
+        text: cleanOptionText(o.text, o.optionId),
+        isCorrect: (o.optionId || '').toLowerCase() === detectedId
+      }));
+
+      if (!opts.some(o => o.isCorrect) && opts.length > 0) {
+        opts[0].isCorrect = true;
+      }
+
+      const correctOpt = opts.find(o => o.isCorrect);
+      const correctAnsVal = correctOpt ? correctOpt.optionId.toUpperCase() : 'A';
+
+      return {
+        ...q,
+        _id: q._id || `imported-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`,
+        questionType: q.questionType || (opts.length > 0 ? 'MCQ_SINGLE' : 'SUBJECTIVE'),
+        section: normalizeSectionName(q.section || q._detectedSection, q.questionType || (opts.length > 0 ? 'MCQ_SINGLE' : 'SUBJECTIVE'), opts.length > 0),
+        marks: Number(q.marks || q.points) || (opts.length > 0 ? 1 : 5),
+        negativeMarks: Number(q.negativeMarks || q.penalty) || 0,
+        options: opts,
+        correctAnswer: correctAnsVal
+      };
+    });
+
+    setImportReviewQuestions(formatted);
+    setImportSourceInfo(sourceName || 'Imported Document');
+    setShowImportReviewModal(true);
+  };
+
+  const handleConfirmImportedQuestions = async () => {
+    if (importReviewQuestions.length === 0) {
+      alert('No questions left to attach.');
+      setShowImportReviewModal(false);
+      return;
+    }
+
+    try {
+      // 1. Batch save all imported questions with answer keys to MongoDB Question Bank database
+      const res = await API.post('/faculty/questions/batch', { questions: importReviewQuestions });
+      const savedDocs = res.data?.questions || importReviewQuestions;
+
+      // 2. Attach saved MongoDB question objects to custom paper questions
+      setCustomQuestions(prev => [...prev, ...savedDocs]);
+
+      // 3. Refresh available questions list from MongoDB Question Bank
+      fetchQuestions();
+
+      setShowImportReviewModal(false);
+      alert(`✅ Successfully saved ${savedDocs.length} question(s) with auto-evaluation answer keys to MongoDB database & attached to exam paper!`);
+      setImportReviewQuestions([]);
+    } catch (err) {
+      console.error('[Batch Save Questions to MongoDB Error]', err);
+      setCustomQuestions(prev => [...prev, ...importReviewQuestions]);
+      setShowImportReviewModal(false);
+      alert(`✅ Attached ${importReviewQuestions.length} questions with answer keys to exam paper.`);
+      setImportReviewQuestions([]);
+    }
+  };
+
+  const handleBatchSetCorrectOption = (targetOptId) => {
+    setImportReviewQuestions(prev => prev.map(q => {
+      if (!q.options || q.options.length === 0) return q;
+      const updatedOpts = q.options.map(o => ({
+        ...o,
+        isCorrect: o.optionId.toLowerCase() === targetOptId.toLowerCase()
+      }));
+      return {
+        ...q,
+        options: updatedOpts,
+        correctAnswer: targetOptId.toUpperCase()
+      };
+    }));
+  };
+
   // Smart Recursive JSON & Multi-Format Parser
   const extractQuestionsFromAnyJSON = (parsedObj) => {
     let rawQuestions = [];
@@ -277,21 +433,26 @@ const TestCreateWizard = () => {
       if (q.options) {
         if (Array.isArray(q.options)) {
           formattedOptions = q.options.map((opt, i) => {
+            const optId = String.fromCharCode(97 + i);
             if (typeof opt === 'string') {
-              return { optionId: String.fromCharCode(97 + i), text: opt, isCorrect: i === 0 };
+              return { optionId: optId, text: cleanOptionText(opt, optId), isCorrect: false };
             }
             return {
-              optionId: opt.optionId || opt.id || String.fromCharCode(97 + i),
-              text: opt.text || opt.label || opt.option || String(opt),
+              optionId: (opt.optionId || opt.id || optId).toLowerCase(),
+              text: cleanOptionText(opt.text || opt.label || opt.option || String(opt), opt.optionId || optId),
               isCorrect: Boolean(opt.isCorrect || opt.correct)
             };
           });
         } else if (typeof q.options === 'object') {
-          formattedOptions = Object.keys(q.options).map((key) => ({
-            optionId: key.toLowerCase(),
-            text: `${key}. ${q.options[key]}`,
-            isCorrect: q.correctAnswer === key || q.correct_option === key || key === 'A'
-          }));
+          formattedOptions = Object.keys(q.options).map((key) => {
+            const optId = key.toLowerCase();
+            const rawTxt = q.options[key];
+            return {
+              optionId: optId,
+              text: cleanOptionText(rawTxt, key),
+              isCorrect: false
+            };
+          });
         }
       }
 
@@ -304,7 +465,7 @@ const TestCreateWizard = () => {
         _id: 'imported-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).substr(2, 4),
         questionType: qType,
         questionText: questionText,
-        section: q.section || q._detectedSection || 'Section A',
+        section: normalizeSectionName(q.section || q._detectedSection || 'Section A', qType, formattedOptions.length > 0),
         marks: Number(q.marks || q.points || (qType === 'MCQ_SINGLE' ? 1 : 5)),
         negativeMarks: Number(q.negativeMarks || q.penalty || 0),
         options: formattedOptions,
@@ -326,8 +487,7 @@ const TestCreateWizard = () => {
       if (pastedContent.trim().startsWith('[') || pastedContent.trim().startsWith('{')) {
         const parsed = JSON.parse(pastedContent);
         const extracted = extractQuestionsFromAnyJSON(parsed);
-        setCustomQuestions(prev => [...prev, ...extracted]);
-        alert(`Successfully extracted ${extracted.length} questions from pasted JSON!`);
+        openImportReviewModal(extracted, 'Pasted JSON Data');
         setPastedContent('');
         return;
       }
@@ -344,7 +504,7 @@ const TestCreateWizard = () => {
         const qText = lines[0].replace(/^Q\d*[:.]\s*/i, '');
         const options = lines.slice(1).filter(l => /^[A-D]\)/i.test(l)).map(l => {
           const optId = l.charAt(0).toLowerCase();
-          const optTxt = l.substring(2).trim();
+          const optTxt = cleanOptionText(l.substring(2).trim(), optId);
           return { optionId: optId, text: optTxt, isCorrect: optId === 'a' };
         });
 
@@ -363,8 +523,7 @@ const TestCreateWizard = () => {
     });
 
     if (parsedTextQuestions.length > 0) {
-      setCustomQuestions(prev => [...prev, ...parsedTextQuestions]);
-      alert(`Parsed and added ${parsedTextQuestions.length} questions from pasted text!`);
+      openImportReviewModal(parsedTextQuestions, 'Pasted Plain Text');
       setPastedContent('');
     } else {
       alert('Could not detect valid questions in pasted text. Please use standard formatting or valid JSON.');
@@ -384,8 +543,7 @@ const TestCreateWizard = () => {
         try {
           const parsed = JSON.parse(content);
           const extracted = extractQuestionsFromAnyJSON(parsed);
-          setCustomQuestions(prev => [...prev, ...extracted]);
-          alert(`Successfully extracted and attached ${extracted.length} questions from '${file.name}'!`);
+          openImportReviewModal(extracted, `File: ${file.name}`);
         } catch (err) {
           console.error(err);
           alert('Invalid JSON file format.');
@@ -400,16 +558,15 @@ const TestCreateWizard = () => {
           marks: 1,
           negativeMarks: 0,
           options: [
-            { optionId: 'a', text: line.split(',')[1] || 'Option A', isCorrect: true },
-            { optionId: 'b', text: line.split(',')[2] || 'Option B', isCorrect: false },
-            { optionId: 'c', text: line.split(',')[3] || 'Option C', isCorrect: false },
-            { optionId: 'd', text: line.split(',')[4] || 'Option D', isCorrect: false }
+            { optionId: 'a', text: cleanOptionText(line.split(',')[1] || 'Option A', 'a'), isCorrect: true },
+            { optionId: 'b', text: cleanOptionText(line.split(',')[2] || 'Option B', 'b'), isCorrect: false },
+            { optionId: 'c', text: cleanOptionText(line.split(',')[3] || 'Option C', 'c'), isCorrect: false },
+            { optionId: 'd', text: cleanOptionText(line.split(',')[4] || 'Option D', 'd'), isCorrect: false }
           ],
           correctAnswer: 'A',
           difficulty: 'Medium'
         }));
-        setCustomQuestions(prev => [...prev, ...extracted]);
-        alert(`Successfully processed file '${file.name}' and extracted ${extracted.length} questions!`);
+        openImportReviewModal(extracted, `File: ${file.name}`);
       }
     };
 
@@ -436,8 +593,7 @@ const TestCreateWizard = () => {
             difficulty: 'Easy'
           }
         ];
-        setCustomQuestions(prev => [...prev, ...dummyExtracted]);
-        alert(`Document '${file.name}' analyzed! OCR extracted ${dummyExtracted.length} structured question.`);
+        openImportReviewModal(dummyExtracted, `File: ${file.name}`);
       }, 600);
     }
   };
@@ -1263,7 +1419,7 @@ const TestCreateWizard = () => {
                             {q.options.map(opt => (
                               <div key={opt.optionId} style={{ fontSize: '0.825rem', color: '#334155', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                 <input type="radio" disabled name={`preview-q-${idx}`} />
-                                ({opt.optionId.toUpperCase()}) {opt.text}
+                                ({opt.optionId.toUpperCase()}) {cleanOptionText(opt.text, opt.optionId)}
                               </div>
                             ))}
                           </div>
@@ -1321,6 +1477,360 @@ const TestCreateWizard = () => {
 
         </div>
       </div>
+
+      {/* FLOATING MODAL: Configure Answer Keys & Auto-Evaluation Rules */}
+      {showImportReviewModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.75)',
+          backdropFilter: 'blur(6px)',
+          zIndex: 9999,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1.5rem'
+        }}>
+          <div style={{
+            background: '#ffffff',
+            borderRadius: '20px',
+            width: '100%',
+            maxWidth: '1000px',
+            maxHeight: '90vh',
+            display: 'flex',
+            flexDirection: 'column',
+            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+            overflow: 'hidden',
+            border: '1px solid #cbd5e1'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: '1.25rem 1.75rem',
+              background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)',
+              color: '#ffffff',
+              display: 'flex',
+              justify: 'space-between',
+              alignItems: 'center'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                <div style={{ background: '#4f46e5', padding: '0.6rem', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Target size={24} color="#ffffff" />
+                </div>
+                <div>
+                  <h2 style={{ fontSize: '1.25rem', fontWeight: '800', margin: 0, color: '#ffffff' }}>
+                    Configure Answer Keys & Auto-Evaluation Rules
+                  </h2>
+                  <div style={{ fontSize: '0.825rem', color: '#c7d2fe', marginTop: '0.2rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                    <span>Source: <strong>{importSourceInfo}</strong></span>
+                    <span>•</span>
+                    <span style={{ background: '#4338ca', padding: '0.15rem 0.6rem', borderRadius: '12px', fontWeight: '800' }}>
+                      {importReviewQuestions.length} Questions Extracted
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setShowImportReviewModal(false)}
+                style={{ background: 'transparent', border: 'none', color: '#a5b4fc', cursor: 'pointer', padding: '0.5rem', borderRadius: '50%' }}
+              >
+                <X size={22} />
+              </button>
+            </div>
+
+            {/* Guidance Banner & Quick Actions */}
+            <div style={{ background: '#eff6ff', borderBottom: '1px solid #bfdbfe', padding: '0.85rem 1.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.85rem', color: '#1e40af', fontWeight: '700' }}>
+                <AlertCircle size={18} color="#2563eb" />
+                <span>Select the <strong>Correct Option (A, B, C, D)</strong> for each question to enable automatic evaluation upon submission.</span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span style={{ fontSize: '0.775rem', fontWeight: '800', color: '#475569' }}>Quick Batch Set Correct:</span>
+                {['A', 'B', 'C', 'D'].map(opt => (
+                  <button
+                    key={opt}
+                    onClick={() => handleBatchSetCorrectOption(opt)}
+                    style={{
+                      padding: '0.25rem 0.65rem',
+                      fontSize: '0.75rem',
+                      fontWeight: '800',
+                      borderRadius: '6px',
+                      border: '1px solid #93c5fd',
+                      background: '#ffffff',
+                      color: '#1d4ed8',
+                      cursor: 'pointer'
+                    }}
+                    title={`Set Option ${opt} as correct answer for all questions`}
+                  >
+                    Option {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Scrollable Question Cards List */}
+            <div style={{ padding: '1.5rem 1.75rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1.25rem', background: '#f8fafc' }}>
+              {importReviewQuestions.length > 0 ? (
+                importReviewQuestions.map((q, qIdx) => {
+                  const isMcq = q.questionType === 'MCQ_SINGLE' || q.questionType === 'MCQ_MULTI' || q.questionType === 'TRUE_FALSE';
+                  const hasSelectedCorrect = q.options && q.options.some(o => o.isCorrect);
+
+                  return (
+                    <div
+                      key={q._id || qIdx}
+                      style={{
+                        background: '#ffffff',
+                        border: hasSelectedCorrect ? '1.5px solid #818cf8' : '2px solid #f87171',
+                        borderRadius: '14px',
+                        padding: '1.25rem',
+                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.03)',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {/* Card Header: Index, Section, Marks, Remove */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                          <span style={{ background: '#4f46e5', color: '#ffffff', fontWeight: '900', fontSize: '0.825rem', padding: '0.25rem 0.65rem', borderRadius: '8px' }}>
+                            Question #{qIdx + 1}
+                          </span>
+
+                          <select
+                            value={q.questionType}
+                            onChange={(e) => {
+                              const newType = e.target.value;
+                              setImportReviewQuestions(prev => {
+                                const copy = [...prev];
+                                copy[qIdx] = { ...copy[qIdx], questionType: newType };
+                                return copy;
+                              });
+                            }}
+                            style={{ padding: '0.3rem 0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', fontWeight: '700', color: '#334155' }}
+                          >
+                            <option value="MCQ_SINGLE">Single Choice MCQ</option>
+                            <option value="MCQ_MULTI">Multiple Choice MCQ</option>
+                            <option value="TRUE_FALSE">True / False</option>
+                            <option value="FILL_BLANK">Fill in the Blank</option>
+                            <option value="CODING">Coding Snippet</option>
+                            <option value="SUBJECTIVE">Subjective</option>
+                          </select>
+
+                          <select
+                            value={q.section || 'Section A'}
+                            onChange={(e) => {
+                              const sec = e.target.value;
+                              setImportReviewQuestions(prev => {
+                                const copy = [...prev];
+                                copy[qIdx] = { ...copy[qIdx], section: sec };
+                                return copy;
+                              });
+                            }}
+                            style={{ padding: '0.3rem 0.6rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', fontWeight: '700', color: '#334155' }}
+                          >
+                            <option value="Section A">Section A</option>
+                            <option value="Section B">Section B</option>
+                            <option value="Section C">Section C</option>
+                          </select>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: '700', color: '#475569' }}>
+                            <span>Marks:</span>
+                            <input
+                              type="number"
+                              value={q.marks}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setImportReviewQuestions(prev => {
+                                  const copy = [...prev];
+                                  copy[qIdx] = { ...copy[qIdx], marks: val };
+                                  return copy;
+                                });
+                              }}
+                              style={{ width: '60px', padding: '0.25rem 0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem', textAlign: 'center' }}
+                            />
+                          </div>
+
+                          <button
+                            onClick={() => {
+                              setImportReviewQuestions(prev => prev.filter((_, idx) => idx !== qIdx));
+                            }}
+                            style={{ background: '#fef2f2', border: '1px solid #fca5a5', color: '#ef4444', padding: '0.35rem 0.65rem', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.775rem', fontWeight: '800' }}
+                          >
+                            <Trash2 size={14} /> Remove
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Question Text Textarea */}
+                      <div style={{ marginBottom: '1rem' }}>
+                        <label style={{ display: 'block', fontSize: '0.775rem', fontWeight: '800', color: '#475569', marginBottom: '0.3rem' }}>
+                          Question Statement
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={q.questionText}
+                          onChange={(e) => {
+                            const txt = e.target.value;
+                            setImportReviewQuestions(prev => {
+                              const copy = [...prev];
+                              copy[qIdx] = { ...copy[qIdx], questionText: txt };
+                              return copy;
+                            });
+                          }}
+                          style={{ width: '100%', padding: '0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', fontWeight: '600', color: '#0f172a', boxSizing: 'border-box' }}
+                        />
+                      </div>
+
+                      {/* Options List with Interactive Correct Answer Key Selection */}
+                      {isMcq && (
+                        <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                            <span style={{ fontSize: '0.825rem', fontWeight: '900', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <Target size={16} color="#4f46e5" />
+                              Select Correct Option for Auto-Evaluation:
+                            </span>
+
+                            {hasSelectedCorrect ? (
+                              <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#15803d', background: '#dcfce7', padding: '0.2rem 0.6rem', borderRadius: '12px', border: '1px solid #86efac' }}>
+                                ✓ Correct Option Set ({q.options.find(o => o.isCorrect)?.optionId.toUpperCase() || q.correctAnswer})
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#b91c1c', background: '#fef2f2', padding: '0.2rem 0.6rem', borderRadius: '12px', border: '1px solid #fca5a5' }}>
+                                ⚠️ Select Correct Option
+                              </span>
+                            )}
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                            {(q.options || []).map((opt, optIdx) => {
+                              const isCorrectOpt = Boolean(opt.isCorrect);
+                              return (
+                                <div
+                                  key={opt.optionId || optIdx}
+                                  onClick={() => {
+                                    setImportReviewQuestions(prev => {
+                                      const copy = [...prev];
+                                      const targetQ = { ...copy[qIdx] };
+                                      targetQ.options = targetQ.options.map(o => ({
+                                        ...o,
+                                        isCorrect: o.optionId.toLowerCase() === opt.optionId.toLowerCase()
+                                      }));
+                                      targetQ.correctAnswer = opt.optionId.toUpperCase();
+                                      copy[qIdx] = targetQ;
+                                      return copy;
+                                    });
+                                  }}
+                                  style={{
+                                    padding: '0.75rem',
+                                    borderRadius: '10px',
+                                    background: isCorrectOpt ? '#f0fdf4' : '#ffffff',
+                                    border: isCorrectOpt ? '2px solid #22c55e' : '1px solid #cbd5e1',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.65rem',
+                                    boxShadow: isCorrectOpt ? '0 2px 8px rgba(34, 197, 94, 0.12)' : 'none',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                >
+                                  <input
+                                    type="radio"
+                                    name={`import-q-${qIdx}-correct`}
+                                    checked={isCorrectOpt}
+                                    onChange={() => {}}
+                                    style={{ accentColor: '#16a34a', width: '18px', height: '18px', cursor: 'pointer' }}
+                                  />
+
+                                  <span style={{ fontWeight: '900', fontSize: '0.85rem', color: isCorrectOpt ? '#15803d' : '#475569', minWidth: '24px' }}>
+                                    ({opt.optionId.toUpperCase()})
+                                  </span>
+
+                                  <input
+                                    type="text"
+                                    value={opt.text}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => {
+                                      const newTxt = e.target.value;
+                                      setImportReviewQuestions(prev => {
+                                        const copy = [...prev];
+                                        const targetQ = { ...copy[qIdx] };
+                                        targetQ.options = [...targetQ.options];
+                                        targetQ.options[optIdx] = { ...targetQ.options[optIdx], text: newTxt };
+                                        copy[qIdx] = targetQ;
+                                        return copy;
+                                      });
+                                    }}
+                                    style={{
+                                      flex: 1,
+                                      padding: '0.25rem 0.5rem',
+                                      borderRadius: '6px',
+                                      border: '1px solid #e2e8f0',
+                                      fontSize: '0.825rem',
+                                      fontWeight: isCorrectOpt ? '700' : '500',
+                                      color: isCorrectOpt ? '#14532d' : '#334155'
+                                    }}
+                                  />
+
+                                  {isCorrectOpt && (
+                                    <span style={{ fontSize: '0.7rem', fontWeight: '900', background: '#22c55e', color: '#ffffff', padding: '0.15rem 0.45rem', borderRadius: '6px' }}>
+                                      CORRECT KEY
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                <div style={{ textAlign: 'center', padding: '3rem', color: '#64748b' }}>
+                  No questions to review.
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              padding: '1.25rem 1.75rem',
+              background: '#ffffff',
+              borderTop: '1px solid #cbd5e1',
+              display: 'flex',
+              justify: 'space-between',
+              alignItems: 'center'
+            }}>
+              <button
+                onClick={() => setShowImportReviewModal(false)}
+                className="btn btn-secondary"
+                style={{ padding: '0.65rem 1.25rem', fontWeight: '700', fontSize: '0.875rem' }}
+              >
+                Cancel Import
+              </button>
+
+              <button
+                onClick={handleConfirmImportedQuestions}
+                className="btn btn-primary"
+                style={{
+                  padding: '0.75rem 1.75rem',
+                  fontWeight: '800',
+                  fontSize: '0.95rem',
+                  background: 'linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)',
+                  boxShadow: '0 4px 15px rgba(79, 70, 229, 0.3)'
+                }}
+              >
+                <CheckCircle size={18} /> Confirm & Attach {importReviewQuestions.length} Questions with Answer Keys
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

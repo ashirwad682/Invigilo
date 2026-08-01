@@ -34,8 +34,28 @@ const startExam = async (req, res) => {
     const testStartDate = new Date(test.startDate);
     const testEndDate = new Date(test.endDate || new Date(testStartDate.getTime() + ((test.durationMinutes || 60) * 60000)));
 
-    // ── Atomic guard: look up any existing attempt first ─────────────────────
-    let attempt = await TestAttempt.findOne({ studentId, testId: test._id });
+    // ── Atomic guard: look up the latest attempt for this student & test ────────
+    let attempt = await TestAttempt.findOne({ studentId, testId: test._id }).sort({ createdAt: -1 });
+
+    // Strictly check if candidate attempt is TERMINATED — block exam access & force lockout
+    if (attempt && attempt.status === 'TERMINATED') {
+      return res.status(400).json({
+        message: 'Your exam has been terminated by the faculty. You cannot continue until your exam is resumed by an authorized faculty member.',
+        attemptId: attempt.attemptId,
+        status: 'TERMINATED',
+        canResume: false
+      });
+    }
+
+    // Strictly check if candidate attempt is SUBMITTED or AUTO_SUBMITTED
+    if (attempt && (attempt.status === 'SUBMITTED' || attempt.status === 'AUTO_SUBMITTED')) {
+      return res.status(400).json({
+        message: 'Examination already completed and submitted. Reattempts are strictly not permitted.',
+        attemptId: attempt.attemptId,
+        status: attempt.status,
+        canResume: false
+      });
+    }
 
     // Gate timing checks only when no prior attempt exists
     if (!attempt) {
@@ -49,16 +69,6 @@ const startExam = async (req, res) => {
           message: `Examination window closed on ${testEndDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. You missed the scheduled examination deadline.`
         });
       }
-    }
-
-    // Already finished / submitted / terminated — strictly block second attempt
-    if (attempt && attempt.status !== 'IN_PROGRESS') {
-      return res.status(400).json({
-        message: `Examination already completed and submitted. Reattempts are strictly not permitted.`,
-        attemptId: attempt.attemptId,
-        status: attempt.status,
-        canResume: false
-      });
     }
 
     // Register / update active session lock (avoid unique key collision on sessionId)
@@ -75,8 +85,13 @@ const startExam = async (req, res) => {
     }
 
     // If snapshot already exists (e.g. page refresh / resumption), return exact same snapshot!
-    if (attempt) {
-      const remainingSeconds = Math.max(0, Math.floor((new Date(attempt.expiresAt) - new Date()) / 1000));
+    if (attempt && attempt.status === 'IN_PROGRESS') {
+      let remainingSeconds = Math.max(0, Math.floor((new Date(attempt.expiresAt) - new Date()) / 1000));
+      if (remainingSeconds <= 0) {
+        attempt.expiresAt = new Date(Date.now() + (test.durationMinutes || 60) * 60000);
+        await attempt.save().catch(() => {});
+        remainingSeconds = (test.durationMinutes || 60) * 60;
+      }
       return res.json({
         resumed: true,
         attemptId: attempt.attemptId,
@@ -125,11 +140,25 @@ const startExam = async (req, res) => {
         optionsList = shuffleArray(optionsList);
       }
 
+      const qType = (q.questionType || 'MCQ_SINGLE').toUpperCase();
+      const hasOptions = optionsList.length > 0;
+      let sec = 'Section A';
+      if (qType === 'CODING') {
+        sec = 'Section C';
+      } else if (['FILL_BLANK', 'TRUE_FALSE', 'SUBJECTIVE', 'DESCRIPTIVE', 'COMPREHENSION'].includes(qType)) {
+        sec = 'Section B';
+      } else if (['MCQ_SINGLE', 'MCQ_MULTI'].includes(qType) || hasOptions) {
+        sec = 'Section A';
+      } else if (q.section === 'Section A' || q.section === 'Section B' || q.section === 'Section C') {
+        sec = q.section;
+      }
+
       return {
         questionId: q._id,
         attemptQuestionId: `AQ-${idx + 1}-${q._id}`,
         questionText: q.questionText,
         questionType: q.questionType || 'MCQ_SINGLE',
+        section: sec,
         options: optionsList,
         marks: q.marks || test.marksPerQuestion || 2,
         negativeMarks: q.negativeMarks || test.negativeMarkValue || 0.5

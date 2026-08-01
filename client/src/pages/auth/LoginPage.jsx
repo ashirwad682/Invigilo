@@ -70,18 +70,20 @@ const LoginPage = () => {
           </div>
         )}
 
+
+
         <form onSubmit={handleLogin}>
           {!isAdminMode ? (
             <>
               <div className="form-group">
-                <label className="form-label">Email Address</label>
+                <label className="form-label">Email Address / Student ID / Username</label>
                 <div style={{ position: 'relative' }}>
                   <Mail size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                   <input
-                    type="email"
+                    type="text"
                     className="form-input"
                     style={{ paddingLeft: '2.75rem' }}
-                    placeholder="name@institute.edu"
+                    placeholder="student@git.edu or STU-2026-0001"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required

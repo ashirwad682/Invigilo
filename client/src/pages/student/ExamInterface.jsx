@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 
 /* ─── Waiting For Faculty Approval Screen (White Theme) ───────────────────── */
-const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onApproved, onReturnDashboard }) => {
+const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onApproved, onReturnDashboard, blockReason }) => {
   const [dots, setDots] = React.useState('');
   const [chatMessages, setChatMessages] = React.useState([]);
   const [chatInput, setChatInput] = React.useState('');
@@ -61,12 +61,13 @@ const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onAppr
       attemptId: blockedAttemptId,
       sender: user?.name || 'Student',
       senderRole: 'STUDENT',
-      message: chatInput,
+      message: chatInput.trim(),
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
-    if (socket) socket.emit('send-chat', msg);
-    setChatMessages(prev => [...prev, msg]);
     setChatInput('');
+    if (socket && socket.connected) {
+      socket.emit('send-chat', msg);
+    }
     try {
       await API.post('/proctoring/chat', msg);
     } catch (err) {
@@ -75,194 +76,266 @@ const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onAppr
   };
 
   useEffect(() => {
-    if (blockedAttemptId) {
+    if (!blockedAttemptId) return;
+    const fetchChat = () => {
       API.get(`/proctoring/chat/${blockedAttemptId}`)
-        .then(res => setChatMessages(res.data?.chatMessages || []))
+        .then(res => {
+          const dbMsgs = res.data?.chatMessages || [];
+          if (dbMsgs.length > 0) {
+            setChatMessages(prev => {
+              let updated = [...prev];
+              dbMsgs.forEach(m => {
+                const exists = updated.some(x => x.sender === m.sender && x.senderRole === m.senderRole && x.message?.trim() === m.message?.trim());
+                if (!exists) updated.push(m);
+              });
+              return updated;
+            });
+          }
+        })
         .catch(() => null);
-    }
+    };
+    fetchChat();
+    const interval = setInterval(fetchChat, 3000);
+    return () => clearInterval(interval);
   }, [blockedAttemptId]);
 
   useEffect(() => {
-    if (!socket || !blockedAttemptId) return;
-    const handle = (data) => setChatMessages(prev => [...prev, data]);
-    socket.on(`chat-${blockedAttemptId}`, handle);
-    return () => socket.off(`chat-${blockedAttemptId}`, handle);
+    if (!socket) return;
+    const handle = (data) => {
+      setChatMessages(prev => {
+        const isDup = prev.some(m => m.sender === data.sender && m.senderRole === data.senderRole && (m.message?.trim() === data.message?.trim() || (data.image && m.image === data.image)));
+        return isDup ? prev : [...prev, data];
+      });
+    };
+    if (blockedAttemptId) {
+      socket.on(`chat-${blockedAttemptId}`, handle);
+    }
+    socket.on('global-chat-message', handle);
+    return () => {
+      if (blockedAttemptId) socket.off(`chat-${blockedAttemptId}`, handle);
+      socket.off('global-chat-message', handle);
+    };
   }, [socket, blockedAttemptId]);
+
+  const localChatScrollRef = useRef(null);
+
+  useEffect(() => {
+    if (localChatScrollRef.current) {
+      localChatScrollRef.current.scrollTop = localChatScrollRef.current.scrollHeight;
+    }
+  }, [chatMessages]);
 
   return (
     <div style={{
       minHeight: '100vh',
-      background: '#f8fafc',
+      background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 40%, #0f172a 100%)',
       display: 'flex',
       alignItems: 'center',
-      justify: 'center',
-      padding: '2rem 1.5rem',
+      justifyContent: 'center',
+      padding: '2.5rem 2rem',
       fontFamily: "'Inter', sans-serif"
     }}>
       <div style={{
         width: '100%',
-        maxWidth: '640px',
-        background: '#ffffff',
-        borderRadius: '20px',
-        border: '1px solid #e2e8f0',
-        boxShadow: '0 20px 50px rgba(0,0,0,0.05)',
-        padding: '2.5rem 2rem'
+        maxWidth: '1120px',
+        background: 'rgba(255, 255, 255, 0.95)',
+        backdropFilter: 'blur(24px)',
+        borderRadius: '24px',
+        border: '1px solid rgba(255, 255, 255, 0.9)',
+        boxShadow: '0 30px 80px rgba(0, 0, 0, 0.35)',
+        padding: '2.5rem',
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr',
+        gap: '2.5rem'
       }}>
-
-        {/* Pulsing clock icon */}
-        <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
-          <div style={{
-            position: 'relative',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justify: 'center',
-            width: '84px',
-            height: '84px',
-            marginBottom: '1rem'
-          }}>
-            <div style={{
-              position: 'absolute',
-              width: '84px',
-              height: '84px',
-              borderRadius: '50%',
-              background: '#e0e7ff',
-              animation: 'pulse 2s infinite'
-            }} />
-            <div style={{
-              width: '64px',
-              height: '64px',
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-              display: 'flex',
-              alignItems: 'center',
-              justify: 'center',
-              boxShadow: '0 8px 20px rgba(99,102,241,0.3)',
-              position: 'relative',
-              zIndex: 1
-            }}>
-              <Clock size={32} color="#ffffff" />
+        {/* Left Column: Status Overview & Process Flow */}
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '1.25rem' }}>
+              <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#ef4444', animation: 'pulse 1.2s infinite' }} />
+              <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.08em', background: '#fee2e2', padding: '0.25rem 0.75rem', borderRadius: '999px', border: '1px solid #fca5a5' }}>
+                Session Locked — Faculty Review Required
+              </span>
             </div>
-          </div>
 
-          <h1 style={{ fontSize: '1.75rem', fontWeight: '900', color: '#0f172a', margin: '0 0 0.4rem 0' }}>
-            Awaiting Faculty Approval
-          </h1>
-          <p style={{ color: '#64748b', fontSize: '0.925rem', lineHeight: 1.6, margin: 0, fontWeight: '500' }}>
-            Your exam session was terminated. Waiting for your Faculty Proctor to review and resume your session{dots}
-          </p>
-        </div>
+            <h1 style={{ fontSize: '1.85rem', fontWeight: '900', color: '#0f172a', margin: '0 0 0.5rem 0', lineHeight: 1.3 }}>
+              Awaiting Faculty Approval
+            </h1>
+            <p style={{ color: '#64748b', fontSize: '0.925rem', lineHeight: 1.6, margin: '0 0 1.5rem 0', fontWeight: '500' }}>
+              Your examination session was temporarily locked due to a security policy event. Please chat with your faculty proctor to request session resumption{dots}
+            </p>
 
-        {/* Steps container */}
-        <div style={{
-          background: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: '14px',
-          padding: '1.25rem 1.5rem',
-          marginBottom: '1.5rem'
-        }}>
-          <h3 style={{ color: '#0f172a', fontSize: '0.825rem', fontWeight: '800', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-            WHAT HAPPENS NEXT
-          </h3>
-          {[
-            { icon: '⛔', label: 'Exam Terminated', desc: 'Session locked due to security policy event', done: true },
-            { icon: '💬', label: 'Faculty Notified', desc: 'Your proctor alerted in Live Proctoring Grid', done: true },
-            { icon: '🔍', label: 'Faculty Reviews', desc: 'Faculty sees your TERMINATED card with reason', done: false, active: true },
-            { icon: '✅', label: 'Faculty Clicks Resume', desc: '"Deactivate Termination & Resume" on proctoring page', done: false },
-            { icon: '🚀', label: 'Auto-Redirect', desc: 'You will automatically return to your exam', done: false }
-          ].map((step, i) => (
-            <div key={i} style={{
-              display: 'flex',
-              gap: '0.75rem',
-              alignItems: 'flex-start',
-              padding: '0.55rem 0',
-              borderBottom: i < 4 ? '1px solid #e2e8f0' : 'none'
-            }}>
-              <span style={{ fontSize: '1.1rem', minWidth: '24px' }}>{step.icon}</span>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '0.85rem', fontWeight: '700', color: step.done ? '#15803d' : step.active ? '#b45309' : '#64748b' }}>
-                  {step.label} {step.done ? '✓' : step.active ? '← Current Step' : ''}
-                </div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{step.desc}</div>
+            {/* Incident Details Card */}
+            <div style={{ background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '14px', padding: '1rem 1.25rem', marginBottom: '1.5rem' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#9f1239', display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.25rem' }}>
+                <AlertTriangle size={16} /> Security Incident Logged
               </div>
+              <p style={{ fontSize: '0.8rem', color: '#be123c', margin: 0, fontWeight: '600' }}>
+                {blockReason || 'Fullscreen exit / window switch detected. Exam automatically paused.'}
+              </p>
             </div>
-          ))}
-          <div style={{ marginTop: '0.75rem', fontSize: '0.725rem', color: '#94a3b8', textAlign: 'center', fontWeight: '600' }}>
-            Auto-checking every 12 seconds · Checks: {retryCount}
+
+            {/* Resolution Workflow */}
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '1.25rem 1.5rem' }}>
+              <h3 style={{ color: '#0f172a', fontSize: '0.8rem', fontWeight: '800', marginBottom: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                Resolution Workflow Status
+              </h3>
+              {[
+                { icon: '⛔', label: 'Exam Session Terminated', desc: 'Locked down for proctor inspection', done: true },
+                { icon: '📡', label: 'Proctor Alerted', desc: 'Live monitoring console notified in real-time', done: true },
+                { icon: '🔍', label: 'Faculty Reviewing Chat & Incident', desc: 'Awaiting proctor evaluation and approval', done: false, active: true },
+                { icon: '✅', label: 'Faculty Approval & Resume', desc: 'Auto-unlocks exam when proctor resumes', done: false }
+              ].map((st, i) => (
+                <div key={i} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', padding: '0.5rem 0', borderBottom: i < 3 ? '1px solid #e2e8f0' : 'none' }}>
+                  <span style={{ fontSize: '1.1rem', minWidth: '24px' }}>{st.icon}</span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '0.825rem', fontWeight: '800', color: st.done ? '#15803d' : st.active ? '#b45309' : '#94a3b8' }}>
+                      {st.label} {st.done ? '✓' : st.active ? '← In Progress' : ''}
+                    </div>
+                    <div style={{ fontSize: '0.725rem', color: '#64748b' }}>{st.desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ marginTop: '1rem', fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#f1f5f9', padding: '0.65rem 1rem', borderRadius: '10px' }}>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#6366f1', animation: 'ping 1.5s infinite' }} />
+            <span>Auto-syncing with proctor server every 12 seconds · Sync check #{retryCount}</span>
           </div>
         </div>
 
-        {/* Live Chat Component */}
+        {/* Right Column: Full-Featured Live Chat Command Center */}
         {blockedAttemptId && (
           <div style={{
             background: '#ffffff',
             border: '1px solid #cbd5e1',
-            borderRadius: '14px',
-            padding: '1.25rem',
-            marginBottom: '1.5rem',
-            boxShadow: '0 4px 14px rgba(0,0,0,0.03)'
+            borderRadius: '20px',
+            padding: '1.5rem',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            boxShadow: '0 8px 30px rgba(0,0,0,0.04)'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-              <h3 style={{ color: '#0f172a', fontSize: '0.85rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>
-                💬 LIVE CHAT WITH FACULTY
-              </h3>
-              <span style={{ fontSize: '0.675rem', background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '0.2rem 0.6rem', borderRadius: '999px', fontWeight: '800' }}>
-                PROCTOR ONLINE
-              </span>
-            </div>
-
-            <div style={{
-              height: '140px',
-              overflowY: 'auto',
-              marginBottom: '0.85rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.45rem',
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: '10px',
-              padding: '0.75rem'
-            }}>
-              {chatMessages.length === 0 ? (
-                <div style={{ color: '#94a3b8', fontSize: '0.8rem', textAlign: 'center', marginTop: '2.5rem', fontWeight: '500' }}>
-                  Type a message below to explain the issue directly to your Faculty Proctor
+            <div>
+              {/* Chat Header */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', paddingBottom: '0.75rem', borderBottom: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <MessageSquare size={18} color="#6366f1" />
+                  <h3 style={{ color: '#0f172a', fontSize: '0.925rem', fontWeight: '800', margin: 0 }}>
+                    Live Faculty Support Chat
+                  </h3>
                 </div>
-              ) : (
-                chatMessages.map((msg, idx) => (
-                  <div key={idx} style={{
-                    alignSelf: msg.senderRole === 'FACULTY' ? 'flex-start' : 'flex-end',
-                    background: msg.senderRole === 'FACULTY' ? '#dcfce7' : '#e0e7ff',
-                    border: `1px solid ${msg.senderRole === 'FACULTY' ? '#86efac' : '#c7d2fe'}`,
-                    padding: '0.45rem 0.85rem',
-                    borderRadius: '12px',
-                    maxWidth: '85%'
-                  }}>
-                    <div style={{ fontSize: '0.65rem', color: msg.senderRole === 'FACULTY' ? '#15803d' : '#4338ca', fontWeight: '700', marginBottom: '0.1rem' }}>
-                      {msg.sender} · {msg.timestamp}
-                    </div>
-                    <div style={{ fontSize: '0.825rem', color: '#0f172a', fontWeight: '600' }}>
-                      {msg.message}
-                    </div>
+                <span style={{ fontSize: '0.7rem', background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '0.25rem 0.65rem', borderRadius: '999px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} /> PROCTOR ONLINE
+                </span>
+              </div>
+
+              {/* Chat Messages Container */}
+              <div
+                ref={localChatScrollRef}
+                style={{
+                  maxHeight: '340px',
+                  minHeight: '220px',
+                  overflowY: 'auto',
+                  marginBottom: '1rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.65rem',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '14px',
+                  padding: '1rem'
+                }}
+              >
+                {chatMessages.length === 0 ? (
+                  <div style={{ color: '#94a3b8', fontSize: '0.825rem', textAlign: 'center', marginTop: '5rem', fontWeight: '500' }}>
+                    💬 Type your message below to explain the situation directly to your Faculty Proctor.
                   </div>
-                ))
-              )}
+                ) : (
+                  chatMessages.map((msg, idx) => {
+                    const isFaculty = String(msg.senderRole || '').toUpperCase() === 'FACULTY' || String(msg.senderRole || '').toUpperCase() === 'PROCTOR';
+                    return (
+                      <div key={idx} style={{
+                        alignSelf: isFaculty ? 'flex-start' : 'flex-end',
+                        background: isFaculty ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                        border: `2px solid ${isFaculty ? '#4ade80' : '#4f46e5'}`,
+                        color: isFaculty ? '#0f172a' : '#ffffff',
+                        padding: '0.75rem 1rem',
+                        borderRadius: isFaculty ? '16px 16px 16px 2px' : '16px 16px 2px 16px',
+                        maxWidth: '85%',
+                        boxShadow: isFaculty ? '0 4px 16px rgba(22, 163, 74, 0.2)' : '0 4px 12px rgba(99,102,241,0.2)'
+                      }}>
+                        {isFaculty ? (
+                          <div style={{ background: '#16a34a', color: '#ffffff', padding: '0.2rem 0.55rem', borderRadius: '6px', fontSize: '0.68rem', fontWeight: '900', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.45rem', boxShadow: '0 2px 6px rgba(22,163,74,0.3)' }}>
+                            👨‍🏫 OFFICIAL FACULTY PROCTOR — {msg.sender || 'Faculty'} · {msg.timestamp}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '0.65rem', color: '#e0e7ff', fontWeight: '800', marginBottom: '0.25rem', textAlign: 'right' }}>
+                            👤 {msg.sender || 'Candidate'} (STUDENT) · {msg.timestamp}
+                          </div>
+                        )}
+                        <div style={{ fontSize: '0.875rem', fontWeight: '600', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                          {msg.message}
+                        </div>
+                        {msg.image && (
+                          <div style={{ marginTop: '0.6rem', borderRadius: '10px', overflow: 'hidden', border: '1px solid #fca5a5', background: '#0f172a' }}>
+                            <div style={{ background: '#dc2626', color: '#ffffff', fontSize: '0.65rem', padding: '0.25rem 0.6rem', fontWeight: '800' }}>
+                              📸 PROCTORING SECURITY EVIDENCE SNAPSHOT ATTACHED
+                            </div>
+                            <img src={msg.image} alt="Proctoring Evidence" style={{ width: '100%', display: 'block', maxHeight: '260px', minHeight: '140px', objectFit: 'contain', background: '#0f172a' }} />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Quick Response Chips */}
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.85rem' }}>
+                {[
+                  "I accidentally pressed ESC key",
+                  "Requesting session unblock",
+                  "Camera issue resolved"
+                ].map((chip, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => setChatInput(chip)}
+                    style={{
+                      fontSize: '0.7rem',
+                      padding: '0.25rem 0.6rem',
+                      borderRadius: '999px',
+                      border: '1px solid #cbd5e1',
+                      background: '#f1f5f9',
+                      color: '#475569',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    + {chip}
+                  </button>
+                ))}
+              </div>
             </div>
 
+            {/* Chat Input Form */}
             <form onSubmit={handleSendChat} style={{ display: 'flex', gap: '0.5rem' }}>
               <input
                 type="text"
                 value={chatInput}
                 onChange={e => setChatInput(e.target.value)}
-                placeholder="Type your message to faculty proctor…"
+                placeholder="Type message to faculty proctor…"
                 style={{
                   flex: 1,
-                  background: '#ffffff',
+                  background: '#f8fafc',
                   border: '1px solid #cbd5e1',
-                  borderRadius: '8px',
-                  padding: '0.55rem 0.85rem',
+                  borderRadius: '10px',
+                  padding: '0.65rem 0.95rem',
                   color: '#0f172a',
                   fontSize: '0.85rem',
                   outline: 'none',
-                  fontWeight: '500'
+                  fontWeight: '600'
                 }}
               />
               <button
@@ -270,36 +343,37 @@ const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onAppr
                 style={{
                   background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
                   border: 'none',
-                  borderRadius: '8px',
-                  padding: '0.55rem 1.15rem',
+                  borderRadius: '10px',
+                  padding: '0.65rem 1.25rem',
                   color: '#ffffff',
                   fontWeight: '800',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.825rem',
-                  boxShadow: '0 4px 12px rgba(99,102,241,0.25)'
+                  gap: '0.4rem',
+                  fontSize: '0.85rem',
+                  boxShadow: '0 4px 14px rgba(99,102,241,0.3)'
                 }}
               >
-                <Send size={14} /> Send
+                <Send size={15} /> Send
               </button>
             </form>
           </div>
         )}
-
         <button
           onClick={onReturnDashboard}
           style={{
+            gridColumn: 'span 2',
             width: '100%',
             padding: '0.75rem',
             background: '#f1f5f9',
             border: '1px solid #cbd5e1',
-            borderRadius: '10px',
+            borderRadius: '12px',
             color: '#475569',
             fontSize: '0.875rem',
             fontWeight: '700',
-            cursor: 'pointer'
+            cursor: 'pointer',
+            marginTop: '0.5rem'
           }}
         >
           ← Return to Student Dashboard
@@ -430,9 +504,25 @@ const ExamInterface = () => {
   const [recordingState, setRecordingState] = useState('INITIALIZING');
   const [isSubmittingScreen, setIsSubmittingScreen] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [maxReachedIndex, setMaxReachedIndex] = useState(0);
   const hasEnteredFullscreenRef = useRef(false);
   const isGracePeriodRef = useRef(true);
   const isSubmittingRef = useRef(false);
+  const chatScrollRef = useRef(null);
+
+  // Sync sequential question navigation limit
+  useEffect(() => {
+    if (currentIndex > maxReachedIndex) {
+      setMaxReachedIndex(currentIndex);
+    }
+  }, [currentIndex, maxReachedIndex]);
+
+  // Auto-scroll chat to latest message
+  useEffect(() => {
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [chatMessages]);
 
   // ─── Stop ALL media streams + exit fullscreen immediately ─────────────────
   const stopAllMedia = useCallback(() => {
@@ -547,16 +637,8 @@ const ExamInterface = () => {
         hasEnteredFullscreenRef.current = true;
         setIsFullscreenExitModalOpen(false);
       } else if (hasEnteredFullscreenRef.current && !isGracePeriodRef.current && !isTerminated && !submitted && !isSubmittingRef.current) {
-        setIsFullscreenExitModalOpen(true);
-        if (socket) {
-          socket.emit('proctoring-alert', {
-            attemptId,
-            studentName: user?.name,
-            type: 'FULLSCREEN_EXIT',
-            severity: 'WARNING',
-            message: 'Fullscreen mode was exited during examination.'
-          });
-        }
+        // ⛔ IMMEDIATE TERMINATION — student exited fullscreen during exam
+        reportSecurityViolation('FULLSCREEN_EXIT', 'Exam terminated: Student exited fullscreen mode during examination. This is a security violation.');
       }
     };
 
@@ -608,13 +690,8 @@ const ExamInterface = () => {
     });
 
     socket.on(`resume-exam-${attemptId}`, () => {
-      setIsTerminated(false);
-      setTerminationReason('');
-      setWarningMessage('Faculty authorized exam resumption! Fullscreen locked and exam restarted.');
-
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => { });
-      }
+      stopAllMedia();
+      navigate(`/student/exam-precheck/${testId}`);
     });
 
     return () => {
@@ -766,12 +843,14 @@ const ExamInterface = () => {
       }
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to initialize exam session';
-      const isTerminatedBlock = msg.toLowerCase().includes('terminated');
+      const isTerminatedBlock = msg.toLowerCase().includes('terminated') || err.response?.data?.status === 'TERMINATED';
       const isSubmittedBlock = msg.toLowerCase().includes('submitted') || msg.toLowerCase().includes('completed');
       setError(msg);
       // If terminated, show faculty-approval waiting screen instead of plain error
-      if (isTerminatedBlock) {
+      if (isTerminatedBlock || err.response?.data?.status === 'TERMINATED') {
         setWaitingForApproval(true);
+        setIsTerminated(true);
+        setTerminationReason(msg);
         if (err.response?.data?.attemptId) setBlockedAttemptId(err.response.data.attemptId);
       } else if (isSubmittedBlock || err.response?.data?.status === 'SUBMITTED' || err.response?.data?.status === 'AUTO_SUBMITTED') {
         setSubmissionReason(err.response?.data?.status === 'AUTO_SUBMITTED' ? 'EXAM_TIME_EXPIRED' : 'MANUAL_SUBMISSION');
@@ -782,6 +861,23 @@ const ExamInterface = () => {
       setLoading(false);
     }
   };
+
+  // Auto-sync / Poll check while candidate is locked / waiting for faculty approval
+  useEffect(() => {
+    if ((!waitingForApproval && !isTerminated) || submitted) return;
+
+    const syncTimer = setInterval(async () => {
+      try {
+        const res = await API.get(`/student/exams/${testId}/precheck`);
+        if (res.data?.existingAttemptStatus === 'IN_PROGRESS') {
+          stopAllMedia();
+          navigate(`/student/exam-precheck/${testId}`);
+        }
+      } catch (_) {}
+    }, 4000);
+
+    return () => clearInterval(syncTimer);
+  }, [waitingForApproval, isTerminated, submitted, testId, stopAllMedia, navigate]);
 
   const reportSecurityViolation = async (eventType, reason) => {
     if (isSubmittingRef.current || submitted || isTerminated) return;
@@ -853,18 +949,20 @@ const ExamInterface = () => {
       attemptId,
       sender: user?.name || 'Candidate',
       senderRole: 'STUDENT',
-      message: chatInput,
+      message: chatInput.trim(),
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
-    if (socket) socket.emit('send-chat', msg);
-    setChatMessages(prev => [...prev, msg]);
     setChatInput('');
 
-    try {
-      await API.post('/proctoring/chat', msg);
-    } catch (err) {
-      console.error('[Student Send Chat Error]', err);
+    if (socket && socket.connected) {
+      socket.emit('send-chat', msg);
+    } else {
+      try {
+        await API.post('/proctoring/chat', msg);
+      } catch (err) {
+        console.error('[Student Send Chat Error]', err);
+      }
     }
   };
 
@@ -951,6 +1049,7 @@ const ExamInterface = () => {
           });
 
           console.log('[MediaRecorder Upload Verified Success]');
+          recordedChunksRef.current = [];
           setRecordingState('SAVED');
         } catch (uploadErr) {
           console.error('[MediaRecorder Upload Error]', uploadErr);
@@ -1053,10 +1152,8 @@ const ExamInterface = () => {
           socket={socket}
           user={user}
           onApproved={() => {
-            setError(null);
-            setWaitingForApproval(false);
-            setLoading(true);
-            initExamAttempt();
+            stopAllMedia();
+            navigate(`/student/exam-precheck/${testId}`);
           }}
           onReturnDashboard={() => navigate('/student/dashboard')}
         />
@@ -1087,10 +1184,8 @@ const ExamInterface = () => {
         socket={socket}
         user={user}
         onApproved={() => {
-          setIsTerminated(false);
-          setWaitingForApproval(false);
-          setLoading(true);
-          initExamAttempt();
+          stopAllMedia();
+          navigate(`/student/exam-precheck/${testId}`);
         }}
         onReturnDashboard={() => navigate('/student/dashboard')}
       />
@@ -1341,10 +1436,6 @@ const ExamInterface = () => {
               {formatTime(remainingSeconds)}
             </span>
           </div>
-
-          <button onClick={handleSubmitExam} className="btn btn-primary" style={{ background: 'linear-gradient(135deg, #10b981, #059669)', border: 'none', padding: '0.55rem 1.15rem', fontWeight: '800', borderRadius: '10px', color: '#ffffff', cursor: 'pointer' }}>
-            Finish & Submit Exam
-          </button>
         </div>
       </header>
 
@@ -1360,226 +1451,338 @@ const ExamInterface = () => {
       )}
 
       {/* Main Exam Room Body */}
-      <div className="exam-layout" style={{ background: '#f8fafc', flex: 1 }}>
+      <div className="exam-layout" style={{ background: 'linear-gradient(135deg, #f0f4ff 0%, #e2e8f0 45%, #edf2f7 100%)', flex: 1 }}>
 
         {/* Question Content View */}
-        <main className="question-area" style={{ background: '#f8fafc', padding: '2rem 2.5rem' }}>
-          {currentQ && (
-            <div style={{ maxWidth: '840px', margin: '0 auto' }}>
+        <main className="question-area" style={{ padding: '2rem 2.5rem' }}>
+          {currentQ && (() => {
+            // Helper: Strict section assignment based on question type
+            const getQuestionSection = (q) => {
+              if (!q) return 'Section A';
+              const qType = (q.questionType || '').toUpperCase();
+              const hasOptions = q.options && Array.isArray(q.options) && q.options.length > 0;
 
-              {/* Question Header Bar */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', paddingBottom: '0.75rem', borderBottom: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                  <span className="badge badge-active" style={{ fontSize: '0.8rem', padding: '0.3rem 0.75rem' }}>
-                    Question {currentIndex + 1} of {questions.length}
-                  </span>
-                  <span style={{ fontSize: '0.75rem', fontWeight: '700', color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Type: {currentQ.questionType || 'MCQ Single Choice'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                  <button
-                    onClick={() => handleToggleMarkForReview(currentQ.attemptQuestionId)}
-                    style={{
-                      background: reviewMarks[currentQ.attemptQuestionId] ? '#fef3c7' : '#ffffff',
-                      color: reviewMarks[currentQ.attemptQuestionId] ? '#d97706' : '#64748b',
-                      border: `1px solid ${reviewMarks[currentQ.attemptQuestionId] ? '#f59e0b' : '#cbd5e1'}`,
-                      borderRadius: '8px',
-                      padding: '0.35rem 0.75rem',
-                      fontSize: '0.78rem',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.35rem'
-                    }}
-                  >
-                    ⭐ {reviewMarks[currentQ.attemptQuestionId] ? 'Marked for Review' : 'Mark for Review'}
-                  </button>
-                  <span style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a' }}>
-                    +{currentQ.marks || 2} Marks | -{currentQ.negativeMarks || 0.5} Negative
-                  </span>
-                </div>
-              </div>
+              if (qType === 'CODING') return 'Section C';
+              if (['FILL_BLANK', 'TRUE_FALSE', 'SUBJECTIVE', 'DESCRIPTIVE', 'COMPREHENSION'].includes(qType)) return 'Section B';
+              if (['MCQ_SINGLE', 'MCQ_MULTI'].includes(qType) || hasOptions) return 'Section A';
+              if (q.section === 'Section A' || q.section === 'Section B' || q.section === 'Section C') return q.section;
+              return 'Section A';
+            };
 
-              {/* Question Text */}
-              <div className="glass-panel" style={{ padding: '1.75rem', background: '#ffffff', border: '1px solid #e2e8f0', marginBottom: '1.75rem' }}>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: '700', color: '#0f172a', lineHeight: '1.6' }}>
-                  {currentQ.questionText}
-                </h2>
-              </div>
+            // Group questions by section dynamically
+            const sectionsMap = {};
+            questions.forEach((q, idx) => {
+              const secName = getQuestionSection(q);
+              if (!sectionsMap[secName]) sectionsMap[secName] = [];
+              sectionsMap[secName].push({ ...q, globalIndex: idx });
+            });
+            const sectionList = Object.keys(sectionsMap).sort();
+            const currentSectionName = getQuestionSection(currentQ);
 
-              {/* Options Selection List */}
-              {currentQ.options && currentQ.options.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '2.5rem' }}>
-                  {currentQ.options.map((opt, idx) => {
-                    const isSelected = answers[currentQ.attemptQuestionId] === opt.optionId;
-                    const displayLetter = String.fromCharCode(65 + idx);
-                    const cleanText = (opt.text || '').replace(/^[A-Ea-e1-9][.)]\s*/, '');
+            return (
+              <div style={{ maxWidth: '860px', margin: '0 auto' }}>
 
-                    return (
-                      <div
-                        key={opt.optionId || idx}
-                        onClick={() => handleSelectOption(currentQ.attemptQuestionId, opt.optionId)}
-                        style={{
-                          padding: '1rem 1.25rem',
-                          borderRadius: '12px',
-                          background: isSelected ? 'linear-gradient(135deg, #eef2ff 0%, #f0fdf4 100%)' : '#ffffff',
-                          border: isSelected ? '2px solid #6366f1' : '1px solid #cbd5e1',
-                          color: '#0f172a',
-                          fontWeight: isSelected ? '700' : '500',
-                          fontSize: '0.95rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '1rem',
-                          transition: 'all 0.2s ease',
-                          boxShadow: isSelected ? '0 4px 18px rgba(99,102,241,0.18)' : '0 2px 8px rgba(0,0,0,0.02)'
-                        }}
-                      >
-                        {/* Option Letter Badge in sequential A, B, C, D order */}
-                        <div style={{
-                          width: '34px',
-                          height: '34px',
-                          borderRadius: '8px',
-                          background: isSelected ? 'linear-gradient(135deg, #6366f1, #4f46e5)' : '#f1f5f9',
-                          color: isSelected ? '#ffffff' : '#475569',
-                          border: `1px solid ${isSelected ? '#4f46e5' : '#cbd5e1'}`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: '800',
-                          fontSize: '0.9rem',
-                          flexShrink: 0
-                        }}>
-                          {displayLetter}
-                        </div>
-
-                        {/* Clean Option Text */}
-                        <span style={{ fontSize: '0.95rem', color: isSelected ? '#1e1b4b' : '#334155', fontWeight: isSelected ? '700' : '600', lineHeight: 1.4 }}>
-                          {cleanText}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="form-group" style={{ marginBottom: '2.5rem' }}>
-                  <label className="form-label" style={{ fontSize: '0.9rem', color: '#0f172a' }}>Type Your Answer Response Below</label>
-                  <textarea
-                    className="form-textarea"
-                    rows={5}
-                    style={{ background: '#ffffff', color: '#0f172a' }}
-                    value={answers[currentQ.attemptQuestionId] || ''}
-                    onChange={(e) => handleTextAnswerChange(currentQ.attemptQuestionId, e.target.value)}
-                    placeholder="Enter full technical answer..."
-                  />
-                </div>
-              )}
-
-              {/* Navigation Controls */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2rem' }}>
-                <button
-                  disabled={currentIndex === 0}
-                  onClick={() => setCurrentIndex(currentIndex - 1)}
-                  className="btn btn-secondary"
-                  style={{ padding: '0.75rem 1.25rem' }}
-                >
-                  <ArrowLeft size={16} /> Previous Question
-                </button>
-
-                {currentIndex < questions.length - 1 ? (
-                  <button
-                    onClick={() => setCurrentIndex(currentIndex + 1)}
-                    className="btn btn-primary"
-                    style={{ padding: '0.75rem 1.25rem' }}
-                  >
-                    Next Question <ArrowRight size={16} />
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleSubmitExam}
-                    className="btn btn-primary"
-                    style={{
-                      padding: '0.75rem 1.75rem',
-                      fontWeight: '900',
-                      borderRadius: '10px',
-                      background: 'linear-gradient(135deg, #10b981, #059669)',
-                      boxShadow: '0 4px 18px rgba(16,185,129,0.35)'
-                    }}
-                  >
-                    <CheckCircle size={18} /> Submit Examination Now
-                  </button>
+                {/* Section Navigation Tabs (Only rendered if there are multiple sections with questions!) */}
+                {sectionList.length > 1 && (
+                  <div style={{ display: 'flex', gap: '0.65rem', marginBottom: '1.25rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
+                    {sectionList.map(secName => {
+                      const isActive = currentSectionName === secName;
+                      const secQuestions = sectionsMap[secName];
+                      const firstIndex = secQuestions[0].globalIndex;
+                      const isAccessible = firstIndex <= maxReachedIndex + 1;
+                      return (
+                        <button
+                          key={secName}
+                          disabled={!isAccessible}
+                          onClick={() => {
+                            if (isAccessible) {
+                              setCurrentIndex(firstIndex);
+                            } else {
+                              alert(`Sequential Navigation Manager: Please attempt questions in sequence before switching sections.`);
+                            }
+                          }}
+                          style={{
+                            padding: '0.45rem 1.1rem',
+                            borderRadius: '999px',
+                            fontSize: '0.8rem',
+                            fontWeight: '800',
+                            border: isActive ? '1px solid #6366f1' : '1px solid #cbd5e1',
+                            background: isActive ? 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)' : 'rgba(255, 255, 255, 0.85)',
+                            color: isActive ? '#ffffff' : '#475569',
+                            cursor: isAccessible ? 'pointer' : 'not-allowed',
+                            boxShadow: isActive ? '0 4px 14px rgba(99,102,241,0.3)' : '0 2px 6px rgba(0,0,0,0.02)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.45rem',
+                            whiteSpace: 'nowrap',
+                            opacity: isAccessible ? 1 : 0.55,
+                            transition: 'all 0.2s ease'
+                          }}
+                        >
+                          <span>📁 {secName}</span>
+                          <span style={{ background: isActive ? 'rgba(255,255,255,0.25)' : '#f1f5f9', color: isActive ? '#ffffff' : '#64748b', padding: '0.1rem 0.45rem', borderRadius: '999px', fontSize: '0.7rem' }}>
+                            {secQuestions.length} Qs
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-              </div>
 
-            </div>
-          )}
+                {/* Question Header Bar */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', paddingBottom: '0.75rem', borderBottom: '1px solid #cbd5e1' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <span className="badge badge-active" style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem', background: '#e0e7ff', color: '#4338ca', border: '1px solid #c7d2fe', borderRadius: '999px', fontWeight: '800' }}>
+                      Question {currentIndex + 1} of {questions.length}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#4f46e5', textTransform: 'uppercase', letterSpacing: '0.04em', background: '#ffffff', padding: '0.3rem 0.7rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                      📁 {currentSectionName}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                    <button
+                      onClick={() => handleToggleMarkForReview(currentQ.attemptQuestionId)}
+                      style={{
+                        background: reviewMarks[currentQ.attemptQuestionId] ? '#fef3c7' : '#ffffff',
+                        color: reviewMarks[currentQ.attemptQuestionId] ? '#d97706' : '#64748b',
+                        border: `1px solid ${reviewMarks[currentQ.attemptQuestionId] ? '#f59e0b' : '#cbd5e1'}`,
+                        borderRadius: '8px',
+                        padding: '0.4rem 0.85rem',
+                        fontSize: '0.78rem',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.35rem'
+                      }}
+                    >
+                      ⭐ {reviewMarks[currentQ.attemptQuestionId] ? 'Marked for Review' : 'Mark for Review'}
+                    </button>
+                    <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#0f172a' }}>
+                      +{currentQ.marks || 2} Marks | -{currentQ.negativeMarks || 0.5} Negative
+                    </span>
+                  </div>
+                </div>
+
+                {/* Question Text (Full Glass Effect Card) */}
+                <div style={{ padding: '2rem', background: 'rgba(255, 255, 255, 0.88)', backdropFilter: 'blur(20px)', borderRadius: '20px', border: '1px solid rgba(255, 255, 255, 0.95)', boxShadow: '0 20px 50px rgba(15, 23, 42, 0.05)', marginBottom: '1.75rem' }}>
+                  <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', lineHeight: '1.6' }}>
+                    {currentQ.questionText}
+                  </h2>
+                </div>
+
+                {/* Options Selection List */}
+                {currentQ.options && currentQ.options.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '2.5rem' }}>
+                    {currentQ.options.map((opt, idx) => {
+                      const isSelected = answers[currentQ.attemptQuestionId] === opt.optionId;
+                      const displayLetter = String.fromCharCode(65 + idx);
+                      const cleanText = (opt.text || '').replace(/^[A-Ea-e1-9][.)]\s*/, '');
+
+                      return (
+                        <div
+                          key={opt.optionId || idx}
+                          onClick={() => handleSelectOption(currentQ.attemptQuestionId, opt.optionId)}
+                          style={{
+                            padding: '1.1rem 1.35rem',
+                            borderRadius: '14px',
+                            background: isSelected ? 'linear-gradient(135deg, #eef2ff 0%, #f0fdf4 100%)' : 'rgba(255, 255, 255, 0.9)',
+                            border: isSelected ? '2px solid #6366f1' : '1px solid #e2e8f0',
+                            color: '#0f172a',
+                            fontWeight: isSelected ? '700' : '500',
+                            fontSize: '0.95rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '1rem',
+                            transition: 'all 0.2s ease',
+                            boxShadow: isSelected ? '0 6px 20px rgba(99,102,241,0.18)' : '0 2px 8px rgba(0,0,0,0.02)'
+                          }}
+                        >
+                          <div style={{
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '10px',
+                            background: isSelected ? 'linear-gradient(135deg, #6366f1, #4f46e5)' : '#f1f5f9',
+                            color: isSelected ? '#ffffff' : '#475569',
+                            border: `1px solid ${isSelected ? '#4f46e5' : '#cbd5e1'}`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: '900',
+                            fontSize: '0.9rem',
+                            flexShrink: 0
+                          }}>
+                            {displayLetter}
+                          </div>
+
+                          <span style={{ fontSize: '0.95rem', color: isSelected ? '#1e1b4b' : '#334155', fontWeight: isSelected ? '700' : '600', lineHeight: 1.4 }}>
+                            {cleanText}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="form-group" style={{ marginBottom: '2.5rem' }}>
+                    <label className="form-label" style={{ fontSize: '0.9rem', color: '#0f172a', fontWeight: '700' }}>Type Your Answer Response Below</label>
+                    <textarea
+                      className="form-textarea"
+                      rows={5}
+                      style={{ background: '#ffffff', color: '#0f172a', borderRadius: '12px', border: '1px solid #cbd5e1' }}
+                      value={answers[currentQ.attemptQuestionId] || ''}
+                      onChange={(e) => handleTextAnswerChange(currentQ.attemptQuestionId, e.target.value)}
+                      placeholder="Enter full technical answer..."
+                    />
+                  </div>
+                )}
+
+                {/* Navigation Controls (Sequential Manager & Final Submit Button at End) */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2rem' }}>
+                  <button
+                    disabled={currentIndex === 0}
+                    onClick={() => setCurrentIndex(currentIndex - 1)}
+                    className="btn btn-secondary"
+                    style={{ padding: '0.8rem 1.4rem', borderRadius: '12px', fontWeight: '700' }}
+                  >
+                    <ArrowLeft size={16} /> Previous Question
+                  </button>
+
+                  {currentIndex < questions.length - 1 ? (
+                    <button
+                      onClick={() => setCurrentIndex(currentIndex + 1)}
+                      className="btn btn-primary"
+                      style={{ padding: '0.85rem 1.6rem', borderRadius: '12px', fontWeight: '800', background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)', boxShadow: '0 4px 14px rgba(99,102,241,0.35)' }}
+                    >
+                      Next Question <ArrowRight size={16} />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handleSubmitExam}
+                      className="btn btn-primary"
+                      style={{
+                        padding: '0.9rem 2rem',
+                        fontWeight: '900',
+                        fontSize: '1rem',
+                        borderRadius: '14px',
+                        background: 'linear-gradient(135deg, #10b981, #059669)',
+                        boxShadow: '0 8px 24px rgba(16,185,129,0.4)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.5rem'
+                      }}
+                    >
+                      <CheckCircle size={20} /> Finish & Submit Examination Now
+                    </button>
+                  )}
+                </div>
+
+              </div>
+            );
+          })()}
         </main>
 
-        {/* Question Palette & AI Telemetry Sidebar */}
-        <aside className="exam-sidebar" style={{ background: '#ffffff', borderLeft: '1px solid #e2e8f0', padding: '1.75rem' }}>
-          <h4 style={{ fontSize: '1rem', fontWeight: '800', color: '#0f172a', marginBottom: '0.35rem' }}>Question Palette Grid</h4>
-          <span style={{ fontSize: '0.775rem', color: '#64748b', marginBottom: '1.25rem', display: 'block' }}>Click any question to navigate directly</span>
+        {/* Question Palette & AI Telemetry Sidebar (Full Glass Styling) */}
+        <aside className="exam-sidebar" style={{ background: 'rgba(255, 255, 255, 0.92)', backdropFilter: 'blur(20px)', borderLeft: '1px solid rgba(226, 232, 240, 0.9)', padding: '1.75rem', width: '360px' }}>
+          <h4 style={{ fontSize: '1rem', fontWeight: '800', color: '#0f172a', marginBottom: '0.25rem' }}>Sequential Question Palette</h4>
+          <span style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '1.25rem', display: 'block' }}>Questions are unlocked sequentially</span>
 
-          <div className="question-palette" style={{ marginBottom: '1rem' }}>
-            {questions.map((q, idx) => {
-              const isAnswered = !!answers[q.attemptQuestionId];
-              const isReview = !!reviewMarks[q.attemptQuestionId];
-              const isCurrent = idx === currentIndex;
+          {/* Group Palette by Section */}
+          {(() => {
+            const getQuestionSection = (q) => {
+              if (!q) return 'Section A';
+              const qType = (q.questionType || '').toUpperCase();
+              const hasOptions = q.options && Array.isArray(q.options) && q.options.length > 0;
 
-              let bg = '#f8fafc';
-              let color = '#475569';
-              let border = '1px solid #cbd5e1';
+              if (qType === 'CODING') return 'Section C';
+              if (['FILL_BLANK', 'TRUE_FALSE', 'SUBJECTIVE', 'DESCRIPTIVE', 'COMPREHENSION'].includes(qType)) return 'Section B';
+              if (['MCQ_SINGLE', 'MCQ_MULTI'].includes(qType) || hasOptions) return 'Section A';
+              if (q.section === 'Section A' || q.section === 'Section B' || q.section === 'Section C') return q.section;
+              return 'Section A';
+            };
 
-              if (isAnswered) {
-                bg = '#dcfce7';
-                color = '#15803d';
-                border = '1px solid #86efac';
-              }
-              if (isReview) {
-                bg = '#fef3c7';
-                color = '#b45309';
-                border = '2px solid #f59e0b';
-              }
-              if (isCurrent) {
-                border = '3px solid #6366f1';
-              }
-
+            const sectionsMap = {};
+            questions.forEach((q, idx) => {
+              const secName = getQuestionSection(q);
+              if (!sectionsMap[secName]) sectionsMap[secName] = [];
+              sectionsMap[secName].push({ ...q, globalIndex: idx });
+            });
+            return Object.keys(sectionsMap).sort().map(secName => {
+              const secQuestions = sectionsMap[secName];
               return (
-                <button
-                  key={q.attemptQuestionId}
-                  onClick={() => setCurrentIndex(idx)}
-                  style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '8px',
-                    background: bg,
-                    color: color,
-                    border: border,
-                    fontWeight: '800',
-                    fontSize: '0.85rem',
-                    cursor: 'pointer',
-                    position: 'relative',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: isCurrent ? '0 0 0 2px rgba(99,102,241,0.2)' : 'none'
-                  }}
-                >
-                  {idx + 1}
-                  {isReview && <span style={{ position: 'absolute', top: '-4px', right: '-4px', fontSize: '0.65rem' }}>⭐</span>}
-                </button>
-              );
-            })}
-          </div>
+                <div key={secName} style={{ marginBottom: '1.25rem' }}>
+                  <div style={{ fontSize: '0.75rem', fontWeight: '800', color: '#4338ca', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span>📁 {secName}</span>
+                    <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '600' }}>{secQuestions.length} Questions</span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                    {secQuestions.map(({ globalIndex, attemptQuestionId }) => {
+                      const isAnswered = !!answers[attemptQuestionId];
+                      const isReview = !!reviewMarks[attemptQuestionId];
+                      const isCurrent = globalIndex === currentIndex;
+                      const isAccessible = globalIndex <= maxReachedIndex + 1;
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', fontSize: '0.725rem', marginBottom: '1.25rem', color: '#64748b' }}>
+                      let bg = '#f8fafc';
+                      let color = '#475569';
+                      let border = '1px solid #cbd5e1';
+
+                      if (isAnswered) {
+                        bg = '#dcfce7'; color = '#15803d'; border = '1px solid #86efac';
+                      }
+                      if (isReview) {
+                        bg = '#fef3c7'; color = '#b45309'; border = '2px solid #f59e0b';
+                      }
+                      if (isCurrent) {
+                        border = '3px solid #6366f1';
+                      }
+
+                      return (
+                        <button
+                          key={attemptQuestionId}
+                          disabled={!isAccessible}
+                          onClick={() => {
+                            if (isAccessible) {
+                              setCurrentIndex(globalIndex);
+                            } else {
+                              alert(`Sequential Navigation Manager: Please complete Question ${maxReachedIndex + 1} before skipping ahead.`);
+                            }
+                          }}
+                          style={{
+                            width: '38px',
+                            height: '38px',
+                            borderRadius: '8px',
+                            background: bg,
+                            color: isAccessible ? color : '#cbd5e1',
+                            border: border,
+                            fontWeight: '800',
+                            fontSize: '0.85rem',
+                            cursor: isAccessible ? 'pointer' : 'not-allowed',
+                            position: 'relative',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: isCurrent ? '0 0 0 3px rgba(99,102,241,0.25)' : 'none',
+                            opacity: isAccessible ? 1 : 0.45
+                          }}
+                        >
+                          {globalIndex + 1}
+                          {isReview && <span style={{ position: 'absolute', top: '-4px', right: '-4px', fontSize: '0.65rem' }}>⭐</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            });
+          })()}
+
+          {/* Palette Legend */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', fontSize: '0.725rem', marginBottom: '1.25rem', color: '#64748b', padding: '0.6rem', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <span style={{ width: 10, height: 10, borderRadius: '3px', background: '#dcfce7', border: '1px solid #86efac' }} /> Answered
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <span style={{ width: 10, height: 10, borderRadius: '3px', background: '#fef3c7', border: '1px solid #f59e0b' }} /> Marked for Review
+              <span style={{ width: 10, height: 10, borderRadius: '3px', background: '#fef3c7', border: '1px solid #f59e0b' }} /> Review
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <span style={{ width: 10, height: 10, borderRadius: '3px', background: '#f8fafc', border: '1px solid #cbd5e1' }} /> Unanswered
@@ -1589,28 +1792,110 @@ const ExamInterface = () => {
             </div>
           </div>
 
-          <button
-            onClick={handleSubmitExam}
-            className="btn btn-primary"
-            style={{
-              width: '100%',
-              marginBottom: '1.5rem',
-              justify: 'center',
-              padding: '0.65rem',
-              fontWeight: '800',
-              borderRadius: '10px',
-              background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-              fontSize: '0.85rem'
-            }}
-          >
-            <CheckCircle size={16} /> Submit Exam ({Object.keys(answers).length}/{questions.length} Answered)
-          </button>
-
           {/* Student Live Camera Feed Box */}
           <StudentCameraWidget user={user} />
 
+          {/* ── LIVE CHAT WITH FACULTY PANEL ──────────────────────────── */}
+          <div style={{ border: '1px solid #c7d2fe', borderRadius: '12px', background: '#f5f3ff', overflow: 'hidden', marginTop: '1rem' }}>
+            <div style={{ background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)', padding: '0.6rem 1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <MessageSquare size={14} color="#ffffff" />
+              <span style={{ fontSize: '0.78rem', fontWeight: '800', color: '#ffffff', letterSpacing: '0.04em' }}>LIVE CHAT — FACULTY</span>
+              {chatMessages.length > 0 && (
+                <span style={{ marginLeft: 'auto', background: '#ef4444', color: '#fff', borderRadius: '10px', fontSize: '0.65rem', padding: '0.1rem 0.45rem', fontWeight: '800' }}>
+                  {chatMessages.length}
+                </span>
+              )}
+            </div>
+            {/* Messages List */}
+            <div
+              ref={chatScrollRef}
+              style={{ maxHeight: '320px', overflowY: 'auto', padding: '0.6rem 0.75rem', display: 'flex', flexDirection: 'column', gap: '0.4rem', background: '#fafafa' }}
+            >
+              {chatMessages.length === 0 ? (
+                <p style={{ fontSize: '0.72rem', color: '#94a3b8', textAlign: 'center', margin: '0.5rem 0', fontStyle: 'italic' }}>No messages yet. Ask faculty for help.</p>
+              ) : (
+                chatMessages.map((msg, i) => {
+                  const isFaculty = String(msg.senderRole || '').toUpperCase() === 'FACULTY' || String(msg.senderRole || '').toUpperCase() === 'PROCTOR';
+                  return (
+                    <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: isFaculty ? 'flex-start' : 'flex-end', width: '100%' }}>
+                      {isFaculty ? (
+                        <span style={{ background: '#16a34a', color: '#ffffff', padding: '0.15rem 0.5rem', borderRadius: '5px', fontSize: '0.64rem', fontWeight: '900', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginBottom: '0.25rem', boxShadow: '0 2px 6px rgba(22,163,74,0.25)' }}>
+                          👨‍🏫 OFFICIAL FACULTY PROCTOR — {msg.sender || 'Faculty'} · {msg.timestamp}
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: '0.64rem', color: '#6366f1', fontWeight: '800', marginBottom: '0.15rem' }}>
+                          👤 YOU ({msg.sender}) · {msg.timestamp}
+                        </span>
+                      )}
+                      <div style={{
+                        background: isFaculty ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'linear-gradient(135deg,#6366f1,#4f46e5)',
+                        color: isFaculty ? '#0f172a' : '#ffffff',
+                        border: `1.5px solid ${isFaculty ? '#4ade80' : '#4f46e5'}`,
+                        borderRadius: isFaculty ? '12px 12px 12px 2px' : '12px 12px 2px 12px',
+                        padding: '0.6rem 0.85rem',
+                        fontSize: '0.82rem',
+                        fontWeight: '600',
+                        maxWidth: '92%',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        boxShadow: isFaculty ? '0 3px 10px rgba(22, 163, 74, 0.15)' : '0 2px 8px rgba(99,102,241,0.15)'
+                      }}>
+                        {msg.message}
+                        {msg.image && (
+                          <div style={{ marginTop: '0.45rem', borderRadius: '8px', overflow: 'hidden', border: '1px solid #fca5a5', background: '#0b0f19' }}>
+                            <div style={{ background: '#dc2626', color: '#ffffff', fontSize: '0.6rem', padding: '0.2rem 0.45rem', fontWeight: '800' }}>
+                              📸 PROCTORING SECURITY EVIDENCE SNAPSHOT ATTACHED
+                            </div>
+                            <img src={msg.image} alt="Proctoring Evidence Snapshot" style={{ width: '100%', display: 'block', maxHeight: '180px', objectFit: 'cover' }} />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            {/* Input */}
+            <form
+              onSubmit={handleSendChatMessage}
+              style={{ display: 'flex', gap: '0.4rem', padding: '0.5rem 0.6rem', borderTop: '1px solid #e0e7ff', background: '#fff' }}
+            >
+              <input
+                type="text"
+                value={chatInput}
+                onChange={e => setChatInput(e.target.value)}
+                placeholder="Message faculty..."
+                style={{
+                  flex: 1,
+                  border: '1px solid #c7d2fe',
+                  borderRadius: '8px',
+                  padding: '0.35rem 0.6rem',
+                  fontSize: '0.75rem',
+                  outline: 'none',
+                  color: '#0f172a',
+                  background: '#f5f3ff'
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '0.35rem 0.65rem',
+                  cursor: 'pointer',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center'
+                }}
+              >
+                <Send size={13} />
+              </button>
+            </form>
+          </div>
+
           {/* Active AI Proctoring Telemetry Status */}
-          <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 'var(--radius-md)', padding: '1rem', marginTop: 'auto' }}>
+          <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 'var(--radius-md)', padding: '1rem', marginTop: '1rem' }}>
             <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#0f172a', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <Lock size={15} color="var(--primary)" /> AI Telemetry Monitoring
             </div>
@@ -1629,8 +1914,8 @@ const ExamInterface = () => {
                 <span>Shared</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--primary)', fontWeight: '600' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}><Maximize size={13} /> Window Lock</span>
-                <span>Fullscreen</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}><Maximize size={13} /> Fullscreen Lock</span>
+                <span style={{ color: '#dc2626', fontWeight: '900' }}>ENFORCED</span>
               </div>
             </div>
 
@@ -1639,87 +1924,83 @@ const ExamInterface = () => {
             </div>
           </div>
 
+          {/* Submit Exam Button (ONLY rendered at the end of the examination) */}
+          {currentIndex === questions.length - 1 && (
+            <button
+              onClick={handleSubmitExam}
+              className="btn btn-primary"
+              style={{
+                width: '100%',
+                marginTop: '1.25rem',
+                justifyContent: 'center',
+                padding: '0.75rem',
+                fontWeight: '900',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #10b981, #059669)',
+                fontSize: '0.9rem',
+                boxShadow: '0 4px 16px rgba(16,185,129,0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem'
+              }}
+            >
+              <CheckCircle size={16} /> Submit Exam ({Object.keys(answers).length}/{questions.length} Answered)
+            </button>
+          )}
+
         </aside>
 
       </div>
 
-      {/* FULLSCREEN EXIT INTERLOCK MODAL */}
-      {isFullscreenExitModalOpen && !isTerminated && !submitted && !isSubmittingScreen && (
+      {/* Strict Fullscreen Enforcer Overlay */}
+      {!document.fullscreenElement && !isTerminated && !submitted && (
         <div style={{
           position: 'fixed',
           inset: 0,
+          background: 'rgba(15, 23, 42, 0.94)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
           zIndex: 99999,
-          background: 'rgba(15, 23, 42, 0.88)',
-          backdropFilter: 'blur(12px)',
           display: 'flex',
+          flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '1.5rem'
+          color: '#ffffff',
+          padding: '2rem',
+          textAlign: 'center'
         }}>
-          <div style={{
-            background: '#ffffff',
-            border: '2px solid #ef4444',
-            borderRadius: '20px',
-            padding: '2.5rem 2rem',
-            maxWidth: '520px',
-            width: '100%',
-            textAlign: 'center',
-            boxShadow: '0 25px 50px rgba(239,68,68,0.25)'
-          }}>
-            <div style={{
-              width: '68px',
-              height: '68px',
-              borderRadius: '50%',
-              background: '#fef2f2',
-              color: '#dc2626',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 1.25rem auto',
-              border: '2px solid #fca5a5'
-            }}>
-              <Maximize2 size={36} />
-            </div>
-
-            <h2 style={{ fontSize: '1.4rem', fontWeight: '900', color: '#0f172a', margin: '0 0 0.5rem 0' }}>
-              ⚠️ FULLSCREEN MODE REQUIRED
-            </h2>
-            <p style={{ fontSize: '0.875rem', color: '#475569', margin: '0 0 1.5rem 0', lineHeight: 1.5 }}>
-              Security Policy Alert: You have exited full-screen mode. You are required to stay in full-screen mode to answer questions and complete your exam.
-            </p>
-
-            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', padding: '0.75rem', borderRadius: '10px', fontSize: '0.775rem', color: '#b45309', fontWeight: '700', marginBottom: '1.75rem' }}>
-              Exiting full-screen is logged as a proctoring violation. Please click the button below to re-enable full-screen and resume your test.
-            </div>
-
-            <button
-              onClick={() => {
-                document.documentElement.requestFullscreen().then(() => {
-                  setIsFullscreenExitModalOpen(false);
-                }).catch(() => {
-                  setIsFullscreenExitModalOpen(false);
-                });
-              }}
-              style={{
-                width: '100%',
-                padding: '0.85rem',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
-                color: '#ffffff',
-                border: 'none',
-                fontWeight: '900',
-                fontSize: '0.925rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.5rem',
-                boxShadow: '0 8px 20px rgba(99,102,241,0.35)'
-              }}
-            >
-              <Maximize2 size={18} /> Click to Re-Enable Fullscreen & Resume Exam
-            </button>
+          <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'rgba(99, 102, 241, 0.15)', border: '2px solid #818cf8', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.25rem' }}>
+            <Maximize size={36} color="#818cf8" />
           </div>
+          <h2 style={{ fontSize: '1.85rem', fontWeight: '900', color: '#ffffff', margin: '0 0 0.5rem 0' }}>Strict Fullscreen Mode Enforced</h2>
+          <p style={{ color: '#94a3b8', fontSize: '0.95rem', maxWidth: '480px', margin: '0 0 1.75rem 0', lineHeight: 1.6, fontWeight: '500' }}>
+            This examination is locked to Fullscreen Mode only to ensure security compliance. Please click the button below to reactivate fullscreen and proceed with your test.
+          </p>
+          <button
+            onClick={() => {
+              if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().then(() => {
+                  hasEnteredFullscreenRef.current = true;
+                }).catch(() => {});
+              }
+            }}
+            className="btn btn-primary"
+            style={{
+              padding: '0.9rem 2.25rem',
+              borderRadius: '14px',
+              fontSize: '1rem',
+              fontWeight: '800',
+              background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+              color: '#ffffff',
+              boxShadow: '0 10px 25px rgba(99, 102, 241, 0.4)',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.5rem'
+            }}
+          >
+            <Maximize2 size={18} /> Enter Fullscreen Mode to Continue →
+          </button>
         </div>
       )}
     </div>

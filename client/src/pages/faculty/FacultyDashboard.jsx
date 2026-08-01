@@ -100,14 +100,95 @@ const FacultyDashboard = () => {
     }
   };
 
-  const handleDeleteTest = async (testId) => {
-    if (!window.confirm('Are you sure you want to delete this examination? This will remove all associated attempt records.')) return;
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editingTest, setEditingTest] = useState(null);
+  const [editFormData, setEditFormData] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const formatDateForInput = (d) => {
+    if (!d) return '';
+    const date = new Date(d);
+    if (isNaN(date.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  };
+
+  const handleOpenEditModal = (test) => {
+    setEditingTest(test);
+    setEditFormData({
+      _id: test._id,
+      testName: test.testName || '',
+      subject: test.subject || '',
+      course: test.course || 'B.Tech CSE',
+      department: test.department || 'Computer Science',
+      durationMinutes: test.durationMinutes || 60,
+      totalMarks: test.totalMarks || 100,
+      passingPercentage: test.passingPercentage || 40,
+      startDate: formatDateForInput(test.startDate),
+      endDate: formatDateForInput(test.endDate),
+      accessCode: test.accessCode || test.code || '',
+      description: test.description || '',
+      securityConfig: {
+        cameraRequired: test.securityConfig?.cameraRequired ?? true,
+        micRequired: test.securityConfig?.micRequired ?? true,
+        fullScreenRequired: test.securityConfig?.fullScreenRequired ?? true,
+        screenShareRequired: test.securityConfig?.screenShareRequired ?? true,
+        tabSwitchDetection: test.securityConfig?.tabSwitchDetection ?? true,
+        maxViolationsBeforeTermination: test.securityConfig?.maxViolationsBeforeTermination || 3
+      }
+    });
+    setIsEditModalOpen(true);
+  };
+
+  const handleSaveTestEdit = async (e) => {
+    e.preventDefault();
+    if (!editFormData.testName.trim()) {
+      alert('Please enter an Examination Title.');
+      return;
+    }
+    setSavingEdit(true);
     try {
+      const payload = {
+        testName: editFormData.testName,
+        subject: editFormData.subject,
+        course: editFormData.course,
+        department: editFormData.department,
+        durationMinutes: Number(editFormData.durationMinutes),
+        totalMarks: Number(editFormData.totalMarks),
+        passingPercentage: Number(editFormData.passingPercentage),
+        startDate: editFormData.startDate ? new Date(editFormData.startDate).toISOString() : new Date().toISOString(),
+        endDate: editFormData.endDate ? new Date(editFormData.endDate).toISOString() : new Date(Date.now() + 86400000).toISOString(),
+        accessCode: editFormData.accessCode,
+        code: editFormData.accessCode,
+        description: editFormData.description,
+        securityConfig: editFormData.securityConfig
+      };
+
+      await API.put(`/faculty/tests/${editFormData._id}`, payload);
+      alert('✨ Examination details updated successfully!');
+      setIsEditModalOpen(false);
+      fetchDashboardData();
+    } catch (err) {
+      console.error('[Save Test Edit Error]', err);
+      alert(err.response?.data?.message || 'Failed to update test');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteTest = async (testItem) => {
+    const testId = typeof testItem === 'object' ? testItem._id : testItem;
+    const title = typeof testItem === 'object' ? testItem.testName : 'this examination';
+    
+    if (!window.confirm(`Are you sure you want to delete "${title}"? This will permanently remove the exam and all student attempt records.`)) return;
+    try {
+      setTests(prev => prev.filter(t => t._id !== testId));
       await API.delete(`/faculty/tests/${testId}`);
-      alert('Examination deleted successfully.');
+      alert(`Examination "${title}" deleted successfully.`);
       fetchDashboardData();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to delete test');
+      fetchDashboardData();
     }
   };
 
@@ -463,12 +544,20 @@ const FacultyDashboard = () => {
                               <Video size={13} color="var(--primary)" /> Monitor
                             </button>
                             <button
-                              onClick={() => handleDeleteTest(test._id)}
+                              onClick={() => handleOpenEditModal(test)}
                               className="btn btn-outline"
-                              style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem', color: '#dc2626', borderColor: '#fca5a5', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                              style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem', color: '#4f46e5', borderColor: '#c7d2fe', background: '#f5f3ff', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                              title="Edit Exam Settings"
+                            >
+                              <Edit3 size={13} /> Edit
+                            </button>
+                            <button
+                              onClick={() => handleDeleteTest(test)}
+                              className="btn btn-outline"
+                              style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem', color: '#dc2626', borderColor: '#fca5a5', background: '#fef2f2', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                               title="Delete Exam"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={13} /> Delete
                             </button>
                           </div>
                         </td>
@@ -490,6 +579,191 @@ const FacultyDashboard = () => {
         </div>
 
       </div>
+
+      {/* ── EDIT EXAMINATION MODAL ────────────────────────────────────── */}
+      {isEditModalOpen && editFormData && (
+        <Modal
+          isOpen={isEditModalOpen}
+          onClose={() => setIsEditModalOpen(false)}
+          title={`✏️ Edit Examination — ${editFormData.testName || 'Test Details'}`}
+        >
+          <form onSubmit={handleSaveTestEdit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', padding: '0.5rem 0' }}>
+            
+            {/* Basic Details */}
+            <div style={{ background: '#f8fafc', padding: '1.2rem', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+              <h4 style={{ fontSize: '0.85rem', fontWeight: '800', color: '#0f172a', marginBottom: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                📝 Basic Exam Information
+              </h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+                <div style={{ gridColumn: 'span 2' }}>
+                  <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Exam Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editFormData.testName}
+                    onChange={e => setEditFormData({ ...editFormData, testName: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Subject / Module</label>
+                  <input
+                    type="text"
+                    value={editFormData.subject}
+                    onChange={e => setEditFormData({ ...editFormData, subject: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Course / Program</label>
+                  <input
+                    type="text"
+                    value={editFormData.course}
+                    onChange={e => setEditFormData({ ...editFormData, course: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Access Code</label>
+                  <input
+                    type="text"
+                    value={editFormData.accessCode}
+                    onChange={e => setEditFormData({ ...editFormData, accessCode: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', fontFamily: 'monospace', fontWeight: '700' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Department</label>
+                  <input
+                    type="text"
+                    value={editFormData.department}
+                    onChange={e => setEditFormData({ ...editFormData, department: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Timing & Scoring */}
+            <div style={{ background: '#f8fafc', padding: '1.2rem', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+              <h4 style={{ fontSize: '0.85rem', fontWeight: '800', color: '#0f172a', marginBottom: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                ⏱ Timing & Scoring Parameters
+              </h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.85rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Duration (Mins)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editFormData.durationMinutes}
+                    onChange={e => setEditFormData({ ...editFormData, durationMinutes: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Total Marks</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editFormData.totalMarks}
+                    onChange={e => setEditFormData({ ...editFormData, totalMarks: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Passing %</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={editFormData.passingPercentage}
+                    onChange={e => setEditFormData({ ...editFormData, passingPercentage: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                  />
+                </div>
+
+                <div style={{ gridColumn: 'span 3', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>Start Window</label>
+                    <input
+                      type="datetime-local"
+                      value={editFormData.startDate}
+                      onChange={e => setEditFormData({ ...editFormData, startDate: e.target.value })}
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '0.25rem' }}>End Window</label>
+                    <input
+                      type="datetime-local"
+                      value={editFormData.endDate}
+                      onChange={e => setEditFormData({ ...editFormData, endDate: e.target.value })}
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Security Switches */}
+            <div style={{ background: '#f8fafc', padding: '1.2rem', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+              <h4 style={{ fontSize: '0.85rem', fontWeight: '800', color: '#0f172a', marginBottom: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                🛡️ AI Proctoring & Security Rules
+              </h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                {[
+                  { key: 'cameraRequired', label: 'Webcam Feed Monitoring' },
+                  { key: 'micRequired', label: 'Audio & Microphone Feed' },
+                  { key: 'screenShareRequired', label: 'Entire Screen Share Lock' },
+                  { key: 'fullScreenRequired', label: 'Strict Fullscreen Enforcement' },
+                  { key: 'tabSwitchDetection', label: 'Tab Switch & Focus Detection' }
+                ].map(sec => (
+                  <label key={sec.key} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.825rem', fontWeight: '600', color: '#334155', cursor: 'pointer', background: '#ffffff', padding: '0.5rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                    <input
+                      type="checkbox"
+                      checked={!!editFormData.securityConfig?.[sec.key]}
+                      onChange={e => setEditFormData({
+                        ...editFormData,
+                        securityConfig: { ...editFormData.securityConfig, [sec.key]: e.target.checked }
+                      })}
+                      style={{ accentColor: '#6366f1', width: 17, height: 17, cursor: 'pointer' }}
+                    />
+                    {sec.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Footer Buttons */}
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(false)}
+                className="btn btn-secondary"
+                style={{ padding: '0.65rem 1.3rem', fontSize: '0.85rem', fontWeight: '700' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="btn btn-primary"
+                style={{ padding: '0.65rem 1.6rem', fontSize: '0.85rem', fontWeight: '800', background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)', boxShadow: '0 4px 14px rgba(99,102,241,0.35)' }}
+              >
+                {savingEdit ? 'Saving Changes…' : '💾 Save Examination Changes'}
+              </button>
+            </div>
+
+          </form>
+        </Modal>
+      )}
     </div>
   );
 };

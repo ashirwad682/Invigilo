@@ -22,7 +22,10 @@ const facultyReviewSchema = new mongoose.Schema({
 
 const examRecordingSchema = new mongoose.Schema({
   examId: { type: mongoose.Schema.Types.ObjectId, ref: 'Test', required: true },
+  testIdStr: { type: String },
+  testCode: { type: String },
   attemptId: { type: mongoose.Schema.Types.ObjectId, ref: 'TestAttempt', required: true },
+  attemptIdStr: { type: String },
   studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   facultyId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   instituteId: { type: mongoose.Schema.Types.ObjectId, ref: 'Institute' },
@@ -30,6 +33,9 @@ const examRecordingSchema = new mongoose.Schema({
   studentName: { type: String, required: true },
   examName: { type: String, required: true },
   subject: { type: String, default: 'General' },
+
+  segmentIndex: { type: Number, default: 1 },
+  segmentTitle: { type: String, default: 'Segment 1' },
 
   startedAt: { type: Date, default: Date.now },
   endedAt: { type: Date },
@@ -63,8 +69,9 @@ const examRecordingSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-examRecordingSchema.index({ attemptId: 1 }, { unique: true });
-examRecordingSchema.index({ examId: 1, studentId: 1 });
-examRecordingSchema.index({ instituteId: 1 });
+const ExamRecording = mongoose.model('ExamRecording', examRecordingSchema);
 
-module.exports = mongoose.model('ExamRecording', examRecordingSchema);
+// Drop legacy unique index on attemptId if present in database
+ExamRecording.collection.dropIndex('attemptId_1').catch(() => {});
+
+module.exports = ExamRecording;

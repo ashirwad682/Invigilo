@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const mongoose = require('mongoose');
 const Violation = require('../models/Violation');
 const TestAttempt = require('../models/TestAttempt');
 const Test = require('../models/Test');
@@ -17,9 +18,22 @@ const reportViolation = async (req, res) => {
     const { attemptId, eventType, description } = req.body;
     const studentId = req.user._id;
 
-    const attempt = await TestAttempt.findOne({ attemptId, studentId });
-    if (!attempt || attempt.status !== 'IN_PROGRESS') {
-      return res.status(400).json({ message: 'No active exam attempt found' });
+    const isObjectId = mongoose.Types.ObjectId.isValid(attemptId);
+    const attempt = await TestAttempt.findOne({
+      studentId: { $in: [studentId, ...(req.user ? [req.user._id] : [])] },
+      $or: [
+        { attemptId },
+        ...(isObjectId ? [{ _id: attemptId }] : [])
+      ]
+    }) || await TestAttempt.findOne({
+      $or: [
+        { attemptId },
+        ...(isObjectId ? [{ _id: attemptId }] : [])
+      ]
+    });
+
+    if (!attempt || attempt.status === 'SUBMITTED' || attempt.status === 'AUTO_SUBMITTED') {
+      return res.status(400).json({ message: 'No active exam attempt found to record violation' });
     }
 
     const test = await Test.findById(attempt.testId);
@@ -37,7 +51,7 @@ const reportViolation = async (req, res) => {
     const violation = await Violation.create({
       studentId,
       testId: attempt.testId,
-      attemptId,
+      attemptId: attempt.attemptId,
       instituteId: attempt.instituteId,
       eventType,
       severity: 'HIGH',
@@ -51,9 +65,9 @@ const reportViolation = async (req, res) => {
 
     if (isImmediateTermination || attempt.violationCount >= maxAllowed) {
       attempt.status = 'TERMINATED';
-      attempt.terminationReason = isImmediateTermination
+      attempt.terminationReason = description || (isImmediateTermination
         ? 'IMMEDIATE TERMINATION: ESC Key pressed / Fullscreen Mode Exited.'
-        : `Auto-terminated due to ${attempt.violationCount} security violations (Max allowed: ${maxAllowed}).`;
+        : `Auto-terminated due to ${attempt.violationCount} security violations (Max allowed: ${maxAllowed}).`);
       attempt.terminatedBy = 'SYSTEM_SECURITY_ENGINE';
       terminated = true;
 
@@ -61,7 +75,20 @@ const reportViolation = async (req, res) => {
       await violation.save();
 
       if (req.io) {
-        req.io.emit('student-terminated', { attemptId, reason: attempt.terminationReason });
+        req.io.emit('student-terminated', {
+          attemptId: attempt.attemptId,
+          _id: attempt._id.toString(),
+          reason: attempt.terminationReason,
+          studentName: req.user?.name || 'Candidate'
+        });
+        req.io.emit('proctor-violation', {
+          roomId: attempt._id.toString(),
+          attemptId: attempt.attemptId,
+          studentName: req.user?.name || 'Candidate',
+          eventType: eventType || 'SECURITY_VIOLATION',
+          reason: attempt.terminationReason,
+          automaticAction: 'EXAM_TERMINATED'
+        });
       }
     }
 
@@ -133,7 +160,8 @@ const getLiveFeed = async (req, res) => {
         email,
         accountStatus,
         department,
-        course,
+        testId: att.testId ? (att.testId._id || att.testId) : '',
+        testCode: att.testId ? (att.testId.testCode || att.testId.code || String(att.testId._id || att.testId).slice(-6).toUpperCase()) : 'EXAM_SYS',
         testTitle: att.testId ? att.testId.testName : 'Proctored Examination',
         testSubject: att.testId ? att.testId.subject : '',
         totalMarks: att.testId ? att.testId.totalMarks : 100,
@@ -146,6 +174,7 @@ const getLiveFeed = async (req, res) => {
         totalQuestions,
         status: att.status,
         terminationReason: att.terminationReason || '',
+        recordingUrl: att.recordingUrl || '',
         chatMessages: att.chatMessages || []
       };
     }));
@@ -175,11 +204,105 @@ const getLiveFeed = async (req, res) => {
 const getChatHistory = async (req, res) => {
   try {
     const { attemptId } = req.params;
-    const attempt = await TestAttempt.findOne({ attemptId }).select('chatMessages');
-    return res.json({ chatMessages: attempt?.chatMessages || [] });
+    const isObjectId = mongoose.Types.ObjectId.isValid(attemptId);
+    
+    let targetAttempt = await TestAttempt.findOne({
+      $or: [
+        { attemptId },
+        ...(isObjectId ? [{ _id: attemptId }, { testId: attemptId }] : [])
+      ]
+    });
+
+    let queryOr = [
+      { attemptId },
+      ...(isObjectId ? [{ _id: attemptId }, { testId: attemptId }] : [])
+    ];
+
+    if (targetAttempt) {
+      queryOr.push({ studentId: targetAttempt.studentId, testId: targetAttempt.testId });
+    }
+
+    const attempts = await TestAttempt.find({ $or: queryOr }).select('chatMessages');
+
+    let allChatMessages = [];
+    const seenMsgs = new Set();
+
+    attempts.forEach(att => {
+      if (att.chatMessages && att.chatMessages.length > 0) {
+        att.chatMessages.forEach(m => {
+          const key = `${m.sender}_${m.senderRole}_${m.message?.trim() || ''}_${m.timestamp}`;
+          if (!seenMsgs.has(key)) {
+            seenMsgs.add(key);
+            allChatMessages.push(m);
+          }
+        });
+      }
+    });
+
+    return res.json({ chatMessages: allChatMessages });
   } catch (error) {
     console.error('[Get Chat History Error]', error);
     return res.status(500).json({ message: 'Failed to fetch chat history' });
+  }
+};
+
+
+
+// @desc    Send Chat Message
+// @route   POST /api/proctoring/chat
+// @access  Private (FACULTY, INSTITUTE, ADMIN, STUDENT)
+const sendChatMessage = async (req, res) => {
+  try {
+    const { attemptId, message, sender, senderRole, image } = req.body;
+    if (!attemptId || !message) {
+      return res.status(400).json({ message: 'AttemptId and message are required' });
+    }
+
+    const isObjectId = mongoose.Types.ObjectId.isValid(attemptId);
+    const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const chatPayload = {
+      attemptId,
+      sender: sender || req.user.name || 'Proctor',
+      senderRole: senderRole || req.user.role || 'FACULTY',
+      message,
+      image: image || null,
+      timestamp
+    };
+
+    let attemptDoc = await TestAttempt.findOne({
+      $or: [
+        { attemptId },
+        ...(isObjectId ? [{ _id: attemptId }] : [])
+      ]
+    });
+
+    if (attemptDoc) {
+      await TestAttempt.updateOne(
+        { _id: attemptDoc._id },
+        { $push: { chatMessages: chatPayload } }
+      );
+    } else {
+      await TestAttempt.updateMany(
+        { attemptId },
+        { $push: { chatMessages: chatPayload } }
+      );
+    }
+
+    if (req.io) {
+      req.io.emit(`chat-${attemptId}`, chatPayload);
+      if (attemptDoc && attemptDoc._id.toString() !== attemptId) {
+        req.io.emit(`chat-${attemptDoc._id.toString()}`, chatPayload);
+      }
+      if (attemptDoc && attemptDoc.attemptId && attemptDoc.attemptId !== attemptId) {
+        req.io.emit(`chat-${attemptDoc.attemptId}`, chatPayload);
+      }
+      req.io.emit('global-chat-message', chatPayload);
+    }
+
+    return res.json({ message: 'Chat message sent', chatMessage: chatPayload });
+  } catch (error) {
+    console.error('[Send Chat Error]', error);
+    return res.status(500).json({ message: 'Failed to send chat message' });
   }
 };
 
@@ -223,38 +346,122 @@ const terminateExam = async (req, res) => {
 // @access  Private (FACULTY, INSTITUTE, ADMIN)
 const resumeExam = async (req, res) => {
   try {
-    const { attemptId } = req.body;
+    let { attemptId, reason, studentId, testId } = req.body;
 
-    const attempt = await TestAttempt.findOne({ attemptId });
+    if (attemptId && typeof attemptId === 'object') {
+      attemptId = attemptId.attemptId || attemptId._id || String(attemptId);
+    }
+    if (studentId && typeof studentId === 'object') {
+      studentId = studentId._id || studentId.id || String(studentId);
+    }
+    if (testId && typeof testId === 'object') {
+      testId = testId._id || testId.id || String(testId);
+    }
+
+    const isAttemptObjectId = attemptId ? mongoose.Types.ObjectId.isValid(attemptId) : false;
+    const isStudentObjectId = studentId ? mongoose.Types.ObjectId.isValid(studentId) : false;
+    const isTestObjectId = testId ? mongoose.Types.ObjectId.isValid(testId) : false;
+
+    const queryOr = [];
+    if (attemptId) {
+      queryOr.push({ attemptId });
+      if (isAttemptObjectId) queryOr.push({ _id: attemptId });
+    }
+    if (isStudentObjectId && isTestObjectId) {
+      queryOr.push({ studentId, testId });
+    }
+
+    if (queryOr.length === 0) {
+      return res.status(400).json({ message: 'No valid attempt, student, or test identifier provided.' });
+    }
+
+    let attempt = await TestAttempt.findOne({ $or: queryOr }).sort({ createdAt: -1 });
+
+    if (!attempt && isStudentObjectId && isTestObjectId) {
+      attempt = await TestAttempt.findOne({ studentId, testId }).sort({ createdAt: -1 });
+    }
+
     if (!attempt) {
       return res.status(404).json({ message: 'Attempt not found' });
     }
 
-    attempt.status = 'IN_PROGRESS';
-    attempt.terminationReason = undefined;
-    attempt.terminatedBy = undefined;
-    await attempt.save();
+    const effectiveStudentId = attempt.studentId;
+    const effectiveTestId = attempt.testId;
 
+    // 1. Update ALL attempt records in MongoDB for this student and test to IN_PROGRESS
+    await TestAttempt.updateMany(
+      { studentId: effectiveStudentId, testId: effectiveTestId },
+      {
+        $set: {
+          status: 'IN_PROGRESS',
+          terminationReason: undefined,
+          terminatedBy: undefined,
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000)
+        }
+      }
+    );
+
+    // 2. Also log a chat message in the attempt document confirming faculty reactivated session
+    const resumeNote = `✅ SESSION UNLOCKED & REACTIVATED by ${req.user.name || 'Faculty Proctor'}.\nReason: ${reason || 'Technical issue resolved. You may resume your exam.'}`;
+    const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    await TestAttempt.updateOne(
+      { _id: attempt._id },
+      {
+        $push: {
+          chatMessages: {
+            sender: req.user.name || 'Faculty Proctor',
+            senderRole: 'FACULTY',
+            message: resumeNote,
+            timestamp
+          }
+        }
+      }
+    ).catch(err => console.error('[Chat Note Push Warning]', err.message));
+
+    // 3. Log Audit Trail in DB
     await AuditLog.create({
       userId: req.user._id,
       userName: req.user.name,
       role: req.user.role,
       action: 'FACULTY_EXAM_RESUME',
       entityType: 'TEST_ATTEMPT',
-      entityId: attemptId,
-      instituteId: attempt.instituteId,
-      description: `Faculty ${req.user.name} resumed exam attempt ${attemptId} for student.`
-    });
+      entityId: attempt._id.toString(),
+      instituteId: attempt.instituteId || req.user.instituteId,
+      description: `Faculty ${req.user.name} resumed exam attempt for student ${effectiveStudentId} on test ${effectiveTestId}. Reason: ${reason || 'Session Unlocked'}`
+    }).catch(err => console.error('[Audit Log Warning]', err.message));
 
+    // 4. Emit Real-Time Socket Broadcasts to student
     if (req.io) {
-      req.io.emit(`resume-exam-${attemptId}`, { attemptId, message: 'Faculty authorized exam resumption.' });
-      req.io.emit('student-exam-resumed', { attemptId });
+      const payload = {
+        attemptId: attempt.attemptId || attempt._id.toString(),
+        _id: attempt._id.toString(),
+        studentId: effectiveStudentId,
+        testId: effectiveTestId,
+        message: 'Faculty authorized exam resumption.'
+      };
+
+      if (attempt.attemptId) req.io.emit(`resume-exam-${attempt.attemptId}`, payload);
+      req.io.emit(`resume-exam-${attempt._id.toString()}`, payload);
+      req.io.emit(`resume-exam-${effectiveTestId}`, payload);
+      req.io.emit('student-exam-resumed', payload);
+
+      const chatPayload = {
+        attemptId: attempt.attemptId || attempt._id.toString(),
+        sender: req.user.name || 'Faculty Proctor',
+        senderRole: 'FACULTY',
+        message: resumeNote,
+        timestamp
+      };
+      if (attempt.attemptId) req.io.emit(`chat-${attempt.attemptId}`, chatPayload);
+      req.io.emit(`chat-${attempt._id.toString()}`, chatPayload);
+      req.io.emit('global-chat-message', chatPayload);
     }
 
-    return res.json({ message: `Exam attempt ${attemptId} has been successfully resumed.` });
+    return res.json({ message: `Exam attempt has been successfully resumed.`, attemptId: attempt.attemptId || attempt._id.toString() });
   } catch (error) {
     console.error('[Resume Exam Error]', error);
-    return res.status(500).json({ message: 'Failed to resume exam' });
+    return res.status(500).json({ message: error.message || 'Failed to resume exam' });
   }
 };
 
@@ -529,41 +736,7 @@ const getPostExamReport = async (req, res) => {
   }
 };
 
-// @desc    Send live chat message (HTTP & Socket relay)
-// @route   POST /api/proctoring/chat
-// @access  Private (FACULTY, INSTITUTE, ADMIN, STUDENT)
-const sendChatMessage = async (req, res) => {
-  try {
-    const { attemptId, message, sender, senderRole } = req.body;
-    if (!attemptId || !message) {
-      return res.status(400).json({ message: 'AttemptId and message are required' });
-    }
 
-    const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const chatPayload = {
-      attemptId,
-      sender: sender || req.user.name || 'Proctor',
-      senderRole: senderRole || req.user.role || 'FACULTY',
-      message,
-      timestamp
-    };
-
-    await TestAttempt.updateOne(
-      { attemptId },
-      { $push: { chatMessages: chatPayload } }
-    );
-
-    if (req.io) {
-      req.io.emit(`chat-${attemptId}`, chatPayload);
-      req.io.emit('global-chat-message', chatPayload);
-    }
-
-    return res.json({ message: 'Chat message sent', chatMessage: chatPayload });
-  } catch (error) {
-    console.error('[Send Chat Error]', error);
-    return res.status(500).json({ message: 'Failed to send chat message' });
-  }
-};
 
 module.exports = {
   reportViolation,

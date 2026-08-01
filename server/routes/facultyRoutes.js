@@ -3,6 +3,7 @@ const router = express.Router();
 const {
   getFacultyDashboard,
   createQuestion,
+  createBatchQuestions,
   updateQuestion,
   deleteQuestion,
   getQuestions,
@@ -25,6 +26,7 @@ router.use(authorize('FACULTY', 'INSTITUTE', 'ADMIN'));
 router.get('/dashboard', getFacultyDashboard);
 router.get('/questions', getQuestions);
 router.post('/questions', createQuestion);
+router.post('/questions/batch', createBatchQuestions);
 router.put('/questions/:questionId', updateQuestion);
 router.delete('/questions/:questionId', deleteQuestion);
 router.get('/tests', getMyTests);
