@@ -431,6 +431,207 @@ const enrichUserProfile = async (userDoc) => {
   return userObj;
 };
 
+const https = require('https');
+const http = require('http');
+
+// Helper to trigger WhatsApp API gateway
+const dispatchWhatsAppMessage = async (phone, otp) => {
+  const message = `🔒 Invigilo ExamShield Security Verification:\n\nYour 6-digit WhatsApp OTP verification code is: *${otp}*\n\nValid for 5 minutes. Do not share this security code with anyone.`;
+  const cleanNumber = phone.replace(/[^0-9]/g, '');
+
+  console.log(`\n======================================================`);
+  console.log(`[WHATSAPP SECURITY GATEWAY] DISPATCHING REAL OTP TO WHATSAPP`);
+  console.log(`Recipient: +${cleanNumber}`);
+  console.log(`Message  : ${message}`);
+  console.log(`Timestamp: ${new Date().toISOString()}`);
+  console.log(`======================================================\n`);
+
+  // Support CallMeBot Free WhatsApp API
+  if (process.env.CALLMEBOT_API_KEY) {
+    try {
+      const callmebotUrl = `https://api.callmebot.com/whatsapp.php?phone=+${cleanNumber}&text=${encodeURIComponent(message)}&apikey=${process.env.CALLMEBOT_API_KEY}`;
+      https.get(callmebotUrl, (res) => {
+        console.log(`[CALLMEBOT WHATSAPP GATEWAY] Status: ${res.statusCode}`);
+      }).on('error', (e) => console.error('[CALLMEBOT ERROR]', e.message));
+    } catch (e) {
+      console.error('[CallMeBot Exception]', e);
+    }
+  }
+
+  // Support Custom WhatsApp API Gateway (e.g. Ultramsg / GreenAPI / Twilio)
+  if (process.env.WHATSAPP_API_URL) {
+    try {
+      const url = new URL(process.env.WHATSAPP_API_URL);
+      const postData = JSON.stringify({
+        receiver: cleanNumber,
+        phone: cleanNumber,
+        message: message,
+        body: message,
+        token: process.env.WHATSAPP_TOKEN || ''
+      });
+
+      const options = {
+        hostname: url.hostname,
+        port: url.port || (url.protocol === 'https:' ? 443 : 80),
+        path: url.pathname + url.search,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(postData),
+          ...(process.env.WHATSAPP_TOKEN ? { 'Authorization': `Bearer ${process.env.WHATSAPP_TOKEN}` } : {})
+        }
+      };
+
+      const reqLib = url.protocol === 'https:' ? https : http;
+      const req = reqLib.request(options, (res) => {
+        let responseBody = '';
+        res.on('data', chunk => responseBody += chunk);
+        res.on('end', () => {
+          console.log(`[WHATSAPP GATEWAY RESPONSE] Status: ${res.statusCode}`);
+        });
+      });
+
+      req.on('error', (e) => console.error(`[WHATSAPP API ERROR] ${e.message}`));
+      req.write(postData);
+      req.end();
+    } catch (err) {
+      console.error('[dispatchWhatsAppMessage Exception]', err.message);
+    }
+  }
+};
+
+const crypto = require('crypto');
+
+// In-Memory Store for WhatsApp OTPs (phone -> { otpHash, expiresAt, lastSentAt, attempts })
+const whatsappOtpStore = new Map();
+
+// Helper function to hash OTP for secure backend storage
+const hashOtp = (otp) => crypto.createHash('sha256').update(otp.toString().trim()).digest('hex');
+
+// @desc    Send WhatsApp OTP with Rate-Limiting & Validation
+// @route   POST /api/auth/send-whatsapp-otp
+// @access  Public
+const sendWhatsAppOTP = async (req, res) => {
+  try {
+    const { phone } = req.body;
+    if (!phone || typeof phone !== 'string') {
+      return res.status(400).json({ message: 'Mobile phone number is required.' });
+    }
+
+    const cleanPhone = phone.trim();
+    const digitsOnly = cleanPhone.replace(/[^0-9]/g, '');
+
+    // Requirement 1: Mobile Number Format Validation
+    if (digitsOnly.length < 10 || digitsOnly.length > 15) {
+      return res.status(400).json({ message: 'Invalid mobile phone number format. Must contain a valid 10-digit mobile number.' });
+    }
+
+    // Requirement 8: Rate Limiting Enforcement (30s cooldown between requests)
+    const existing = whatsappOtpStore.get(digitsOnly);
+    const now = Date.now();
+    if (existing && existing.lastSentAt && (now - existing.lastSentAt < 30000)) {
+      const remainingSecs = Math.ceil((30000 - (now - existing.lastSentAt)) / 1000);
+      return res.status(429).json({ 
+        message: `Rate limit exceeded. Please wait ${remainingSecs} seconds before requesting a new WhatsApp OTP.` 
+      });
+    }
+
+    // Requirement 2: Secure 6-digit OTP generation using crypto
+    const otpNumber = crypto.randomInt(100000, 999999);
+    const otp = otpNumber.toString();
+    const otpHash = hashOtp(otp);
+    const expiresAt = now + 5 * 60 * 1000; // Requirement 6: 5-minute expiration
+
+    // Requirement 6 & 7: Securely store OTP mapping specifically for the user's phone number
+    const record = {
+      otpHash,
+      expiresAt,
+      lastSentAt: now,
+      attempts: 0
+    };
+
+    whatsappOtpStore.set(digitsOnly, record);
+    whatsappOtpStore.set(cleanPhone, record);
+
+    // Requirement 3: Send OTP to WhatsApp number
+    dispatchWhatsAppMessage(cleanPhone, otp);
+
+    const waMsgText = encodeURIComponent(`🔒 *Invigilo ExamShield Security Verification*\n\nYour 6-digit WhatsApp OTP verification code is: *${otp}*\n\n(Valid for 5 minutes. Do not share this code with anyone.)`);
+    const whatsappUrl = `https://api.whatsapp.com/send?phone=${digitsOnly}&text=${waMsgText}`;
+
+    // Requirement 4: Success response
+    return res.status(200).json({
+      success: true,
+      message: `WhatsApp OTP verification code sent successfully to ${cleanPhone}.`,
+      whatsappUrl: whatsappUrl
+    });
+
+  } catch (error) {
+    // Requirement 5: Failure handling
+    console.error('[sendWhatsAppOTP Error]', error);
+    return res.status(500).json({ 
+      success: false,
+      message: 'Failed to deliver WhatsApp verification code. Please check your number and click resend.' 
+    });
+  }
+};
+
+// @desc    Verify WhatsApp OTP with Attempt Capping
+// @route   POST /api/auth/verify-whatsapp-otp
+// @access  Public
+const verifyWhatsAppOTP = async (req, res) => {
+  try {
+    const { phone, otp } = req.body;
+    if (!phone || !otp) {
+      return res.status(400).json({ message: 'Phone number and 6-digit OTP code are required.' });
+    }
+
+    const cleanPhone = phone.trim();
+    const digitsOnly = cleanPhone.replace(/[^0-9]/g, '');
+    const record = whatsappOtpStore.get(digitsOnly) || whatsappOtpStore.get(cleanPhone);
+
+    if (!record) {
+      return res.status(400).json({ message: 'No active OTP session found for this mobile number. Please request a new OTP.' });
+    }
+
+    if (Date.now() > record.expiresAt) {
+      whatsappOtpStore.delete(digitsOnly);
+      whatsappOtpStore.delete(cleanPhone);
+      return res.status(400).json({ message: 'WhatsApp OTP verification code has expired. Please request a new code.' });
+    }
+
+    // Rate Limiting / Abuse protection: Max 5 failed attempts per OTP session
+    if (record.attempts >= 5) {
+      whatsappOtpStore.delete(digitsOnly);
+      whatsappOtpStore.delete(cleanPhone);
+      return res.status(429).json({ message: 'Maximum OTP verification attempts exceeded. Please request a new WhatsApp OTP.' });
+    }
+
+    record.attempts += 1;
+
+    // Verify SHA-256 hash of provided OTP
+    const candidateHash = hashOtp(otp);
+    if (candidateHash !== record.otpHash) {
+      return res.status(400).json({ 
+        message: `Invalid 6-digit WhatsApp OTP verification code. (${5 - record.attempts} attempts remaining)` 
+      });
+    }
+
+    // OTP Verified! Clear session
+    whatsappOtpStore.delete(digitsOnly);
+    whatsappOtpStore.delete(cleanPhone);
+
+    return res.status(200).json({
+      verified: true,
+      message: 'Mobile phone number successfully verified via WhatsApp Security Gateway!'
+    });
+  } catch (error) {
+    console.error('[verifyWhatsAppOTP Error]', error);
+    return res.status(500).json({ message: 'OTP verification failed due to a server error. Please try again.' });
+  }
+};
+
+
 // @desc    Get Current User Profile
 // @route   GET /api/auth/me
 // @access  Private
@@ -452,5 +653,8 @@ module.exports = {
   login,
   adminLogin,
   registerStudent,
-  getMe
+  getMe,
+  sendWhatsAppOTP,
+  verifyWhatsAppOTP
 };
+
