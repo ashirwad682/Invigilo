@@ -184,40 +184,6 @@ const AdminLoginPage = () => {
       flexDirection: 'column',
       fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
     }}>
-      
-      {/* Top Security Banner - Enterprise Clean White/Slate */}
-      <header style={{
-        backgroundColor: '#ffffff',
-        borderBottom: '1px solid #e2e8f0',
-        padding: '0.65rem 2rem',
-        fontSize: '0.8rem',
-        color: '#475569',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '1rem',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', color: '#1e40af', fontWeight: 700 }}>
-            <ShieldCheck size={16} style={{ color: '#2563eb' }} /> SUPER ADMIN SECURITY PORTAL
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#059669', fontWeight: 600 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#10b981', boxShadow: '0 0 6px #10b981', display: 'inline-block' }}></span>
-            {telemetry.tlsVersion}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', fontSize: '0.78rem', color: '#64748b' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-            <Globe size={13} style={{ color: '#0284c7' }} /> IP: <code style={{ color: '#0f172a', background: '#f1f5f9', padding: '0.1rem 0.35rem', borderRadius: '4px' }}>{telemetry.clientIp}</code>
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#059669', fontWeight: 600 }}>
-            <FileCheck size={14} /> SOC2 TYPE II COMPLIANT
-          </span>
-        </div>
-      </header>
 
       {/* Main Admin Console Container */}
       <main style={{
