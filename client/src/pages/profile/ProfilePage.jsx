@@ -143,9 +143,12 @@ const ProfilePage = () => {
       setPasswordMessage('');
       setPasswordError('');
 
-      await API.put('/profile/me', { password: passwordData.newPassword });
+      await API.put('/profile/me', {
+        currentPassword: passwordData.currentPassword,
+        newPassword: passwordData.newPassword
+      });
 
-      setPasswordMessage('Account password updated successfully!');
+      setPasswordMessage('Account password updated successfully in MongoDB database!');
       setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (err) {
       setPasswordError(err.response?.data?.message || 'Failed to update password');

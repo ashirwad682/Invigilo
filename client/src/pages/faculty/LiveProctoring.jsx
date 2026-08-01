@@ -1154,7 +1154,7 @@ const LiveProctoring = () => {
                     <video
                       ref={chatVideoRef}
                       crossOrigin="anonymous"
-                      src={`http://localhost:5005/api/exam-recordings/stream?attemptId=${selectedAttempt.attemptId}`}
+                      src={attemptRecordingUrl?.startsWith('http') ? attemptRecordingUrl : `${import.meta.env.VITE_API_BASE_URL || ''}/api/exam-recordings/stream?attemptId=${selectedAttempt.attemptId}`}
                       controls
                       autoPlay
                       loop

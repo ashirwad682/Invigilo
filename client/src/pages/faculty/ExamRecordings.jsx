@@ -67,7 +67,12 @@ const ExamRecordings = () => {
   const [savingReview, setSavingReview] = useState(false);
 
   const activeSegment = (allSegments && allSegments[currentSegmentIndex]) || recordingDetail;
-  const activePath = activeSegment?.filePath ? (activeSegment.filePath.startsWith('/') ? activeSegment.filePath : `/${activeSegment.filePath}`) : '';
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
+  const activePath = activeSegment?.filePath 
+    ? (activeSegment.filePath.startsWith('http') 
+        ? activeSegment.filePath 
+        : `${apiBase}${activeSegment.filePath.startsWith('/') ? '' : '/'}${activeSegment.filePath}`)
+    : '';
 
   useEffect(() => {
     fetchExamsList();

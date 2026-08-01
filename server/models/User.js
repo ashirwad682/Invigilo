@@ -31,13 +31,17 @@ const userSchema = new mongoose.Schema({
   qualification: { type: String },
   specialization: { type: String },
   experience: { type: String },
+  subject: { type: String },
+  employeeId: { type: String },
   // Institute Specific
   instituteName: { type: String },
   website: { type: String },
   registrationCode: { type: String },
   directorName: { type: String },
   establishedYear: { type: String },
-  description: { type: String }
+  description: { type: String },
+  // Admin Specific
+  adminTitle: { type: String }
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', userSchema);

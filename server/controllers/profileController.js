@@ -1,10 +1,11 @@
+const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Student = require('../models/Student');
 const Faculty = require('../models/Faculty');
 const Institute = require('../models/Institute');
 const AuditLog = require('../models/AuditLog');
 
-// @desc    Get current user profile (Student, Faculty, or Institute)
+// @desc    Get current user profile (Student, Faculty, Institute, or Admin)
 // @route   GET /api/profile/me
 // @access  Private
 const getMyProfile = async (req, res) => {
@@ -25,6 +26,7 @@ const getMyProfile = async (req, res) => {
           contactNumber: '+91 98765 00000',
           address: 'ExamShield HQ, Tech City',
           bio: 'System Administrator with full platform control.',
+          adminTitle: 'Super System Administrator',
           profilePhotoUrl: ''
         }
       });
@@ -52,7 +54,9 @@ const getMyProfile = async (req, res) => {
       contactNumber: user.contactNumber || user.phone || '',
       address: user.address || '',
       bio: user.bio || user.description || '',
+      description: user.description || user.bio || '',
       profilePhotoUrl: user.profilePhotoUrl || '',
+      adminTitle: user.adminTitle || 'Super System Administrator',
       createdAt: user.createdAt
     };
 
@@ -79,7 +83,7 @@ const getMyProfile = async (req, res) => {
       profileData = {
         ...profileData,
         facultyIdCode: facultyDoc?.facultyIdCode || user.facultyIdStr || '',
-        employeeId: facultyDoc?.employeeId || '',
+        employeeId: facultyDoc?.employeeId || user.employeeId || '',
         instituteName: instDoc?.instituteName || user.instituteName || '',
         department: facultyDoc?.department || user.department || '',
         designation: facultyDoc?.designation || user.designation || '',
@@ -113,7 +117,7 @@ const getMyProfile = async (req, res) => {
   }
 };
 
-// @desc    Update user profile (Student, Faculty, or Institute)
+// @desc    Update user profile (Student, Faculty, Institute, or Admin)
 // @route   PUT /api/profile/me
 // @access  Private
 const updateMyProfile = async (req, res) => {
@@ -129,7 +133,26 @@ const updateMyProfile = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    // Common updates
+    // Handle Password Update securely with bcrypt
+    if (body.newPassword || body.password) {
+      const newPass = body.newPassword || body.password;
+      if (newPass.length < 6) {
+        return res.status(400).json({ message: 'New password must be at least 6 characters long' });
+      }
+
+      if (body.currentPassword) {
+        const isMatch = await bcrypt.compare(body.currentPassword, user.passwordHash);
+        const directMatch = body.currentPassword === user.passwordHash;
+        if (!isMatch && !directMatch) {
+          return res.status(400).json({ message: 'Current password is incorrect' });
+        }
+      }
+
+      const salt = await bcrypt.genSalt(10);
+      user.passwordHash = await bcrypt.hash(newPass, salt);
+    }
+
+    // Common Profile Field Updates
     if (body.name !== undefined) user.name = body.name;
     if (body.phone !== undefined) {
       user.phone = body.phone;
@@ -143,8 +166,9 @@ const updateMyProfile = async (req, res) => {
     if (body.bio !== undefined) user.bio = body.bio;
     if (body.description !== undefined) user.description = body.description;
     if (body.profilePhotoUrl !== undefined) user.profilePhotoUrl = body.profilePhotoUrl;
+    if (body.adminTitle !== undefined) user.adminTitle = body.adminTitle;
 
-    // Role-specific updates
+    // Role-specific Updates & Document Synchronization
     if (userRole === 'STUDENT') {
       if (body.collegeName !== undefined) user.collegeName = body.collegeName;
       if (body.course !== undefined) user.course = body.course;
@@ -152,29 +176,39 @@ const updateMyProfile = async (req, res) => {
       if (body.academicYear !== undefined) user.academicYear = body.academicYear;
       if (body.semester !== undefined) user.semester = body.semester;
       
-      // CGPA MUST BE UPDATED ONLY FOR STUDENTS
       if (body.cgpa !== undefined && !isNaN(Number(body.cgpa))) {
         user.cgpa = Number(body.cgpa);
       }
 
       // Sync with Student collection
       let studentDoc = (await Student.findOne({ userId: user._id })) || (await Student.findOne({ email: user.email }));
-      if (studentDoc) {
-        if (body.name !== undefined) studentDoc.name = body.name;
-        if (body.phone || body.contactNumber) studentDoc.phone = body.phone || body.contactNumber;
-        if (body.address !== undefined) studentDoc.address = body.address;
-        if (body.bio !== undefined) studentDoc.bio = body.bio;
-        if (body.profilePhotoUrl !== undefined) studentDoc.profilePhotoUrl = body.profilePhotoUrl;
-        if (body.collegeName !== undefined) studentDoc.collegeName = body.collegeName;
-        if (body.course !== undefined) studentDoc.course = body.course;
-        if (body.year !== undefined) studentDoc.year = body.year;
-        if (body.academicYear !== undefined) studentDoc.academicYear = body.academicYear;
-        if (body.semester !== undefined) studentDoc.semester = body.semester;
-        if (body.cgpa !== undefined) studentDoc.cgpa = Number(body.cgpa);
-        await studentDoc.save();
+      if (!studentDoc) {
+        studentDoc = new Student({
+          userId: user._id,
+          email: user.email,
+          name: user.name,
+          studentIdCode: user.studentIdStr || `STU-${Date.now().toString().slice(-4)}`,
+          enrollmentNumber: `ENR-${Date.now().toString().slice(-4)}`,
+          department: user.department || 'Computer Science',
+          course: user.course || 'B.Tech CSE',
+          academicYear: user.academicYear || '2026-2027',
+          semester: user.semester || '6'
+        });
       }
+      if (body.name !== undefined) studentDoc.name = body.name;
+      if (body.phone || body.contactNumber) studentDoc.phone = body.phone || body.contactNumber;
+      if (body.address !== undefined) studentDoc.address = body.address;
+      if (body.bio !== undefined) studentDoc.bio = body.bio;
+      if (body.profilePhotoUrl !== undefined) studentDoc.profilePhotoUrl = body.profilePhotoUrl;
+      if (body.collegeName !== undefined) studentDoc.collegeName = body.collegeName;
+      if (body.course !== undefined) studentDoc.course = body.course;
+      if (body.year !== undefined) studentDoc.year = body.year;
+      if (body.academicYear !== undefined) studentDoc.academicYear = body.academicYear;
+      if (body.semester !== undefined) studentDoc.semester = body.semester;
+      if (body.cgpa !== undefined) studentDoc.cgpa = Number(body.cgpa);
+      await studentDoc.save();
+
     } else if (userRole === 'FACULTY') {
-      // Security guarantee: Strip CGPA if provided
       delete body.cgpa;
 
       if (body.department !== undefined) user.department = body.department;
@@ -182,24 +216,36 @@ const updateMyProfile = async (req, res) => {
       if (body.qualification !== undefined) user.qualification = body.qualification;
       if (body.specialization !== undefined) user.specialization = body.specialization;
       if (body.experience !== undefined) user.experience = body.experience;
+      if (body.subject !== undefined) user.subject = body.subject;
+      if (body.employeeId !== undefined) user.employeeId = body.employeeId;
 
       // Sync with Faculty collection
       let facultyDoc = (await Faculty.findOne({ userId: user._id })) || (await Faculty.findOne({ email: user.email }));
-      if (facultyDoc) {
-        if (body.name !== undefined) facultyDoc.name = body.name;
-        if (body.phone || body.contactNumber) facultyDoc.phone = body.phone || body.contactNumber;
-        if (body.address !== undefined) facultyDoc.address = body.address;
-        if (body.bio !== undefined) facultyDoc.bio = body.bio;
-        if (body.profilePhotoUrl !== undefined) facultyDoc.profilePhotoUrl = body.profilePhotoUrl;
-        if (body.department !== undefined) facultyDoc.department = body.department;
-        if (body.designation !== undefined) facultyDoc.designation = body.designation;
-        if (body.qualification !== undefined) facultyDoc.qualification = body.qualification;
-        if (body.specialization !== undefined) facultyDoc.specialization = body.specialization;
-        if (body.experience !== undefined) facultyDoc.experience = body.experience;
-        await facultyDoc.save();
+      if (!facultyDoc) {
+        facultyDoc = new Faculty({
+          userId: user._id,
+          email: user.email,
+          name: user.name,
+          facultyIdCode: user.facultyIdStr || `FAC-${Date.now().toString().slice(-4)}`,
+          employeeId: user.employeeId || `EMP-${Date.now().toString().slice(-4)}`,
+          department: user.department || 'Computer Science'
+        });
       }
+      if (body.name !== undefined) facultyDoc.name = body.name;
+      if (body.phone || body.contactNumber) facultyDoc.phone = body.phone || body.contactNumber;
+      if (body.address !== undefined) facultyDoc.address = body.address;
+      if (body.bio !== undefined) facultyDoc.bio = body.bio;
+      if (body.profilePhotoUrl !== undefined) facultyDoc.profilePhotoUrl = body.profilePhotoUrl;
+      if (body.department !== undefined) facultyDoc.department = body.department;
+      if (body.designation !== undefined) facultyDoc.designation = body.designation;
+      if (body.qualification !== undefined) facultyDoc.qualification = body.qualification;
+      if (body.specialization !== undefined) facultyDoc.specialization = body.specialization;
+      if (body.experience !== undefined) facultyDoc.experience = body.experience;
+      if (body.subject !== undefined) facultyDoc.subject = body.subject;
+      if (body.employeeId !== undefined) facultyDoc.employeeId = body.employeeId;
+      await facultyDoc.save();
+
     } else if (userRole === 'INSTITUTE') {
-      // Security guarantee: Strip CGPA if provided
       delete body.cgpa;
 
       if (body.instituteName !== undefined) user.instituteName = body.instituteName;
@@ -210,18 +256,24 @@ const updateMyProfile = async (req, res) => {
 
       // Sync with Institute collection
       let ownInstDoc = (await Institute.findOne({ userId: user._id })) || (await Institute.findOne({ email: user.email }));
-      if (ownInstDoc) {
-        if (body.instituteName || body.name) ownInstDoc.instituteName = body.instituteName || body.name;
-        if (body.phone || body.contactNumber) ownInstDoc.phone = body.phone || body.contactNumber;
-        if (body.address !== undefined) ownInstDoc.address = body.address;
-        if (body.website !== undefined) ownInstDoc.website = body.website;
-        if (body.registrationCode !== undefined) ownInstDoc.registrationCode = body.registrationCode;
-        if (body.directorName !== undefined) ownInstDoc.directorName = body.directorName;
-        if (body.establishedYear !== undefined) ownInstDoc.establishedYear = body.establishedYear;
-        if (body.description || body.bio) ownInstDoc.description = body.description || body.bio;
-        if (body.profilePhotoUrl !== undefined) ownInstDoc.logoUrl = body.profilePhotoUrl;
-        await ownInstDoc.save();
+      if (!ownInstDoc) {
+        ownInstDoc = new Institute({
+          userId: user._id,
+          email: user.email,
+          instituteName: user.instituteName || user.name,
+          instituteCode: user.instituteIdStr || `INS-${Date.now().toString().slice(-4)}`
+        });
       }
+      if (body.instituteName || body.name) ownInstDoc.instituteName = body.instituteName || body.name;
+      if (body.phone || body.contactNumber) ownInstDoc.phone = body.phone || body.contactNumber;
+      if (body.address !== undefined) ownInstDoc.address = body.address;
+      if (body.website !== undefined) ownInstDoc.website = body.website;
+      if (body.registrationCode !== undefined) ownInstDoc.registrationCode = body.registrationCode;
+      if (body.directorName !== undefined) ownInstDoc.directorName = body.directorName;
+      if (body.establishedYear !== undefined) ownInstDoc.establishedYear = body.establishedYear;
+      if (body.description || body.bio) ownInstDoc.description = body.description || body.bio;
+      if (body.profilePhotoUrl !== undefined) ownInstDoc.logoUrl = body.profilePhotoUrl;
+      await ownInstDoc.save();
     }
 
     await user.save();
@@ -233,10 +285,10 @@ const updateMyProfile = async (req, res) => {
       action: 'UPDATE_PROFILE',
       entityType: 'USER',
       entityId: user._id.toString(),
-      description: `${user.role} ${user.name} updated their profile information`
+      description: `${user.role} ${user.name} updated profile information in MongoDB`
     }).catch(() => null);
 
-    return res.json({ message: 'Profile updated successfully' });
+    return res.json({ message: 'Profile updated successfully in database' });
   } catch (error) {
     console.error('[Update Profile Error]', error);
     return res.status(500).json({ message: 'Failed to update profile' });
@@ -251,13 +303,22 @@ const uploadProfilePhoto = async (req, res) => {
     const file = req.file;
     if (!file) return res.status(400).json({ message: 'No photo uploaded' });
 
-    const photoUrl = `http://localhost:5005/uploads/${file.filename}`;
+    const baseUrl = process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`;
+    const photoUrl = `${baseUrl}/uploads/${file.filename}`;
 
     if (req.user._id !== 'SUPER_ADMIN_ID') {
       const user = await User.findById(req.user._id);
       if (user) {
         user.profilePhotoUrl = photoUrl;
         await user.save();
+
+        if (user.role === 'STUDENT') {
+          await Student.updateOne({ userId: user._id }, { profilePhotoUrl: photoUrl });
+        } else if (user.role === 'FACULTY') {
+          await Faculty.updateOne({ userId: user._id }, { profilePhotoUrl: photoUrl });
+        } else if (user.role === 'INSTITUTE') {
+          await Institute.updateOne({ userId: user._id }, { logoUrl: photoUrl, profilePhotoUrl: photoUrl });
+        }
       }
     }
 
