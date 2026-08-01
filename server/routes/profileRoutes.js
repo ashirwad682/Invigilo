@@ -5,16 +5,8 @@ const router = express.Router();
 const { getMyProfile, updateMyProfile, uploadProfilePhoto } = require('../controllers/profileController');
 const { protect } = require('../middleware/authMiddleware');
 
-// Multer storage configuration for profile photos
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, '..', 'public', 'uploads'));
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '.jpg';
-    cb(null, `profile_${req.user._id}_${Date.now()}${ext}`);
-  }
-});
+// Multer memory storage configuration for storing photos as Base64 directly in MongoDB
+const storage = multer.memoryStorage();
 
 const upload = multer({
   storage,

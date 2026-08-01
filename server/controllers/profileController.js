@@ -295,16 +295,22 @@ const updateMyProfile = async (req, res) => {
   }
 };
 
-// @desc    Upload profile photo or institute logo
+// @desc    Upload profile photo or institute logo (Stored directly in MongoDB as Base64 Data URI)
 // @route   POST /api/profile/upload-photo
 // @access  Private
 const uploadProfilePhoto = async (req, res) => {
   try {
-    const file = req.file;
-    if (!file) return res.status(400).json({ message: 'No photo uploaded' });
+    let photoUrl = req.body?.profilePhotoUrl || req.body?.photoUrl || req.body?.photo;
 
-    const baseUrl = process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`;
-    const photoUrl = `${baseUrl}/uploads/${file.filename}`;
+    if (req.file) {
+      const mimeType = req.file.mimetype || 'image/jpeg';
+      const base64Data = req.file.buffer.toString('base64');
+      photoUrl = `data:${mimeType};base64,${base64Data}`;
+    }
+
+    if (!photoUrl) {
+      return res.status(400).json({ message: 'No photo provided or uploaded' });
+    }
 
     if (req.user._id !== 'SUPER_ADMIN_ID') {
       const user = await User.findById(req.user._id);
@@ -322,10 +328,14 @@ const uploadProfilePhoto = async (req, res) => {
       }
     }
 
-    return res.json({ message: 'Profile photo uploaded successfully', photoUrl });
+    return res.json({
+      message: 'Profile photo saved directly to MongoDB successfully',
+      photoUrl,
+      profilePhotoUrl: photoUrl
+    });
   } catch (error) {
     console.error('[Upload Photo Error]', error);
-    return res.status(500).json({ message: 'Failed to upload photo' });
+    return res.status(500).json({ message: 'Failed to save photo to database' });
   }
 };
 
