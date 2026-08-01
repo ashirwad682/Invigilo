@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 
 import LoginPage from '../pages/auth/LoginPage';
+import AdminLoginPage from '../pages/auth/AdminLoginPage';
 import StudentRegisterPage from '../pages/auth/StudentRegisterPage';
 
 import AdminDashboard from '../pages/admin/AdminDashboard';
@@ -47,6 +48,7 @@ const AppRoutes = () => {
     <Routes>
       {/* Public Auth & Verification Routes */}
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/admin/login" element={<AdminLoginPage />} />
       <Route path="/register/student" element={<StudentRegisterPage />} />
       <Route path="/verify/certificate/:verificationId" element={<CertificateVerificationPage />} />
 

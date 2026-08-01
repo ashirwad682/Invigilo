@@ -38,8 +38,8 @@ export const AuthProvider = ({ children }) => {
     return user;
   };
 
-  const adminLogin = async (adminKey) => {
-    const res = await API.post('/auth/admin-login', { adminKey });
+  const adminLogin = async (adminKey, masterPassword = null, totpCode = null) => {
+    const res = await API.post('/auth/admin-login', { adminKey, masterPassword, totpCode });
     const { token, user } = res.data;
     localStorage.setItem('invigilo_token', token);
     setUser(user);
