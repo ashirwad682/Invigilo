@@ -67,12 +67,24 @@ const ExamRecordings = () => {
   const [savingReview, setSavingReview] = useState(false);
 
   const activeSegment = (allSegments && allSegments[currentSegmentIndex]) || recordingDetail;
-  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
-  const activePath = activeSegment?.filePath 
-    ? (activeSegment.filePath.startsWith('http') 
-        ? activeSegment.filePath 
-        : `${apiBase}${activeSegment.filePath.startsWith('/') ? '' : '/'}${activeSegment.filePath}`)
-    : '';
+  const rawApiBase = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_BACKEND_URL || '';
+  const apiBase = rawApiBase.endsWith('/api') ? rawApiBase : (rawApiBase ? `${rawApiBase.replace(/\/$/, '')}/api` : '/api');
+
+  const getStreamUrl = (segment) => {
+    if (!segment) return '';
+    if (segment._id) {
+      return `${apiBase}/exam-recordings/stream?segmentId=${segment._id}`;
+    }
+    if (segment.filePath && segment.filePath.startsWith('http')) {
+      return segment.filePath;
+    }
+    if (segment.filePath) {
+      return `${apiBase}/exam-recordings/stream?filePath=${encodeURIComponent(segment.filePath)}`;
+    }
+    return '';
+  };
+
+  const activePath = getStreamUrl(activeSegment);
 
   useEffect(() => {
     fetchExamsList();
@@ -471,13 +483,19 @@ const ExamRecordings = () => {
       </div>
 
       {/* ── 4. Recording Player & Review Modal ────────────────────── */}
-      <Modal isOpen={!!selectedRecordingId} onClose={handleCloseModal} title={`Exam Session Recording Review — ${recordingDetail?.studentName || ''}`}>
+      <Modal
+        isOpen={!!selectedRecordingId}
+        onClose={handleCloseModal}
+        title={`Exam Session Recording Review — ${recordingDetail?.studentName || ''}`}
+        maxWidth="1150px"
+        style={{ maxWidth: '1150px', width: '95vw' }}
+      >
         {detailLoading || !recordingDetail ? (
           <div style={{ padding: '3rem', textAlign: 'center', color: '#94a3b8' }}>
             Loading recording video player & timeline…
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: '1.5rem', maxWidth: '1080px', margin: '0 auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(280px, 340px)', gap: '1.5rem', width: '100%' }}>
               
               {/* Left Column: Video Player & Event Timeline */}
               <div>
@@ -578,7 +596,7 @@ const ExamRecordings = () => {
                       style={{ width: '100%', accentColor: 'var(--primary)', cursor: 'pointer', height: '5px' }}
                     />
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#fff', fontSize: '0.8rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#fff', fontSize: '0.8rem', flexWrap: 'wrap', gap: '0.65rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
                         <button onClick={togglePlay} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
                           {isPlaying ? <Pause size={18} /> : <Play size={18} />}

@@ -14,7 +14,8 @@ const {
   warnCandidate,
   allowContinueCandidate,
   sendAnnouncement,
-  getPostExamReport
+  getPostExamReport,
+  updateLiveFrame
 } = require('../controllers/proctoringController');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
@@ -45,6 +46,7 @@ const upload = multer({
 
 // ── Live Proctoring Routes ────────────────────────────────────────────────
 router.post('/violation', protect, authorize('STUDENT'), reportViolation);
+router.post('/live-frame', protect, authorize('STUDENT'), updateLiveFrame);
 router.get('/live-feed', protect, authorize('FACULTY', 'INSTITUTE', 'ADMIN'), getLiveFeed);
 router.get('/chat/:attemptId', protect, getChatHistory);
 router.post('/chat', protect, sendChatMessage);

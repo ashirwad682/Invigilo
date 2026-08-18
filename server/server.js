@@ -32,6 +32,20 @@ app.use((req, res, next) => {
   next();
 });
 
+// Direct Express handleRequest handler for Engine.IO/Socket.io on Serverless (Vercel)
+app.all('/socket.io*', (req, res) => {
+  try {
+    if (io && io.engine) {
+      io.engine.handleRequest(req, res);
+    } else {
+      res.status(503).json({ message: 'Socket engine initializing' });
+    }
+  } catch (err) {
+    console.error('[Socket Engine Error]', err);
+    if (!res.headersSent) res.status(500).json({ error: err.message });
+  }
+});
+
 // Serve screen recordings & uploads as static files
 app.use('/recordings', express.static(path.join(__dirname, 'recordings')));
 app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));

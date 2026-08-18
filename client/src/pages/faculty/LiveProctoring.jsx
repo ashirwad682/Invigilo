@@ -151,12 +151,26 @@ const ProgressBar = ({ value, max, color = '#6366f1' }) => {
 };
 
 /* ─── Live Screen Canvas Frame Tile ────────────────────────── */
-const ScreenPreviewTile = ({ attemptId, socket, isTerminated, studentName, onExpand }) => {
+const ScreenPreviewTile = ({ attemptId, socket, isTerminated, studentName, onExpand, liveFrame }) => {
   const canvasRef = useRef(null);
   const [hasFrame, setHasFrame] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(null);
   const imgRef = useRef(null);
   if (!imgRef.current) imgRef.current = new Image();
+
+  useEffect(() => {
+    if (isTerminated || !liveFrame) return;
+    const img = imgRef.current;
+    img.onload = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      setHasFrame(true);
+      setLastUpdate(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    };
+    img.src = liveFrame;
+  }, [liveFrame, isTerminated]);
 
   useEffect(() => {
     if (!socket) return;
@@ -926,6 +940,7 @@ const LiveProctoring = () => {
                           socket={socket}
                           isTerminated={s.status === 'TERMINATED'}
                           studentName={s.studentName}
+                          liveFrame={s.liveFrame}
                           onExpand={() => { setSelectedAttempt(s); setIsReviewDrawerOpen(true); }}
                         />
                       </div>

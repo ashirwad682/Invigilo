@@ -175,7 +175,8 @@ const getLiveFeed = async (req, res) => {
         status: att.status,
         terminationReason: att.terminationReason || '',
         recordingUrl: att.recordingUrl || '',
-        chatMessages: att.chatMessages || []
+        chatMessages: att.chatMessages || [],
+        liveFrame: att.liveFrame || ''
       };
     }));
 
@@ -224,6 +225,9 @@ const getChatHistory = async (req, res) => {
 
     const attempts = await TestAttempt.find({ $or: queryOr }).select('chatMessages');
 
+    const seenMsgs = new Set();
+    const allChatMessages = [];
+
     attempts.forEach(att => {
       if (att.chatMessages && att.chatMessages.length > 0) {
         att.chatMessages.forEach(m => {
@@ -246,7 +250,7 @@ const getChatHistory = async (req, res) => {
     return res.json({ chatMessages: allChatMessages });
   } catch (error) {
     console.error('[Get Chat History Error]', error);
-    return res.status(500).json({ message: 'Failed to fetch chat history' });
+    return res.status(500).json({ message: 'Failed to fetch chat history: ' + error.message });
   }
 };
 
@@ -740,7 +744,31 @@ const getPostExamReport = async (req, res) => {
   }
 };
 
+// @desc    Upload candidate live frame snapshot for live preview fallback
+// @route   POST /api/proctoring/live-frame
+// @access  Private (STUDENT)
+const updateLiveFrame = async (req, res) => {
+  try {
+    const { attemptId, frameData } = req.body;
+    if (!attemptId || !frameData) return res.status(400).json({ message: 'AttemptId and frameData required' });
 
+    const isObjectId = mongoose.Types.ObjectId.isValid(attemptId);
+    await TestAttempt.updateOne(
+      {
+        $or: [
+          { attemptId },
+          ...(isObjectId ? [{ _id: attemptId }] : [])
+        ]
+      },
+      { $set: { liveFrame: frameData } }
+    );
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('[Update Live Frame Error]', error);
+    return res.status(500).json({ message: 'Failed to update live frame' });
+  }
+};
 
 module.exports = {
   reportViolation,
@@ -754,5 +782,6 @@ module.exports = {
   warnCandidate,
   allowContinueCandidate,
   sendAnnouncement,
-  getPostExamReport
+  getPostExamReport,
+  updateLiveFrame
 };

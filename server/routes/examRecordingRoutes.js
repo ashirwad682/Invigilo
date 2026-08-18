@@ -13,23 +13,11 @@ const {
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
 
-// Multer temporary storage location
-const tempStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const tempDir = path.join(__dirname, '..', 'recordings', 'temp');
-    const fs = require('fs');
-    if (!fs.existsSync(tempDir)) {
-      fs.mkdirSync(tempDir, { recursive: true });
-    }
-    cb(null, tempDir);
-  },
-  filename: (req, file, cb) => {
-    cb(null, `temp_${Date.now()}_${Math.random().toString(36).substr(2, 6)}.webm`);
-  }
-});
+// Multer memory storage (ideal for Vercel serverless environment & MongoDB video storage)
+const storage = multer.memoryStorage();
 
 const upload = multer({
-  storage: tempStorage,
+  storage,
   limits: { fileSize: 500 * 1024 * 1024 } // 500 MB max
 });
 

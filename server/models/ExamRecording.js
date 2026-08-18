@@ -45,6 +45,8 @@ const examRecordingSchema = new mongoose.Schema({
   filePath: { type: String, required: true },
   fileSize: { type: Number, default: 0 },
   mimeType: { type: String, default: 'video/webm' },
+  videoData: { type: Buffer },
+  videoBase64: { type: String },
 
   recordingStatus: {
     type: String,

@@ -70,7 +70,9 @@ const testAttemptSchema = new mongoose.Schema({
   recordingUrl: { type: String },
   recordingFilename: { type: String },
   recordingSize: { type: Number },
-  recordingDurationSeconds: { type: Number }
+  recordingDurationSeconds: { type: Number },
+  // Real-time canvas live preview thumbnail
+  liveFrame: { type: String }
 }, { timestamps: true });
 
 testAttemptSchema.index({ studentId: 1, testId: 1 }, { unique: true });

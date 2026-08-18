@@ -542,6 +542,7 @@ const ExamInterface = () => {
   const isGracePeriodRef = useRef(true);
   const isSubmittingRef = useRef(false);
   const chatScrollRef = useRef(null);
+  const lastHttpFrameRef = useRef(null);
 
   // Sync sequential question navigation limit
   useEffect(() => {
@@ -787,8 +788,15 @@ const ExamInterface = () => {
 
           streamInterval = setInterval(() => {
             if (video.readyState >= 2 && ctx) {
-              const frameData = canvas.toDataURL('image/jpeg', 0.5);
-              socket.emit('screen-frame', { attemptId, studentName: user?.name, frameData });
+              const frameData = canvas.toDataURL('image/jpeg', 0.45);
+              if (socket && socket.connected) {
+                socket.emit('screen-frame', { attemptId, studentName: user?.name, frameData });
+              }
+              const now = Date.now();
+              if (!lastHttpFrameRef.current || now - lastHttpFrameRef.current > 3500) {
+                lastHttpFrameRef.current = now;
+                API.post('/proctoring/live-frame', { attemptId, frameData }).catch(() => null);
+              }
             }
           }, 1000);
 

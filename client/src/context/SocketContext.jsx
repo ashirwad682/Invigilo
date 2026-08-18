@@ -7,12 +7,21 @@ export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
 
   useEffect(() => {
-    const socketUrl = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BACKEND_URL || (window.location.hostname === 'localhost' ? 'http://localhost:5005' : window.location.origin);
+    let rawUrl = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_BACKEND_URL || (window.location.hostname === 'localhost' ? 'http://localhost:5005' : window.location.origin);
+    // Strip trailing /api or trailing slash to target domain root for Socket.io
+    const socketUrl = rawUrl.replace(/\/api\/?$/, '').replace(/\/$/, '');
+
     const newSocket = io(socketUrl, {
       path: '/socket.io',
       transports: ['polling', 'websocket'],
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000
+      reconnectionAttempts: 5,
+      reconnectionDelay: 2000,
+      timeout: 10000,
+      autoConnect: true
+    });
+
+    newSocket.on('connect_error', (err) => {
+      console.warn('[Socket.io Connection Warning]', err.message || err);
     });
 
     setSocket(newSocket);
