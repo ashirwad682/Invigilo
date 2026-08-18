@@ -798,6 +798,229 @@ const exportResultsReport = async (req, res) => {
   }
 };
 
+// @desc    Block Candidate Account
+// @route   POST /api/faculty/students/block
+// @access  Private (FACULTY, INSTITUTE, ADMIN)
+const blockStudent = async (req, res) => {
+  try {
+    const { studentId, reason } = req.body;
+    if (!studentId) return res.status(400).json({ message: 'Student ID is required' });
+
+    const isObjectId = mongoose.Types.ObjectId.isValid(studentId);
+    let userObj = await User.findOne({
+      $or: [
+        { _id: isObjectId ? studentId : null },
+        { studentIdStr: studentId },
+        { email: studentId }
+      ].filter(Boolean)
+    });
+
+    let studentObj = await Student.findOne({
+      $or: [
+        { _id: isObjectId ? studentId : null },
+        { userId: isObjectId ? studentId : null },
+        { studentIdCode: studentId },
+        { email: studentId }
+      ].filter(Boolean)
+    });
+
+    if (!userObj && studentObj && studentObj.userId) {
+      userObj = await User.findById(studentObj.userId);
+    }
+    if (!studentObj && userObj) {
+      studentObj = await Student.findOne({ userId: userObj._id }) || await Student.findOne({ email: userObj.email });
+    }
+
+    if (!userObj && !studentObj) {
+      return res.status(404).json({ message: 'Candidate account not found' });
+    }
+
+    if (userObj) {
+      userObj.status = 'Blocked';
+      await userObj.save();
+    }
+    if (studentObj) {
+      studentObj.status = 'Blocked';
+      await studentObj.save();
+    }
+
+    await AuditLog.create({
+      userId: req.user._id,
+      userName: req.user.name,
+      role: req.user.role,
+      action: 'FACULTY_BLOCK_STUDENT',
+      entityType: 'USER',
+      entityId: userObj?._id?.toString() || studentObj?._id?.toString(),
+      instituteId: req.user.instituteId,
+      description: `Faculty ${req.user.name} BLOCKED candidate ${userObj?.name || studentObj?.name}. Reason: ${reason || 'Security Policy Action'}`
+    }).catch(() => null);
+
+    return res.json({ message: `Candidate ${userObj?.name || studentObj?.name} account has been BLOCKED.`, status: 'Blocked' });
+  } catch (error) {
+    console.error('[Block Student Error]', error);
+    return res.status(500).json({ message: 'Failed to block candidate account' });
+  }
+};
+
+// @desc    Unblock Candidate Account
+// @route   POST /api/faculty/students/unblock
+// @access  Private (FACULTY, INSTITUTE, ADMIN)
+const unblockStudent = async (req, res) => {
+  try {
+    const { studentId } = req.body;
+    if (!studentId) return res.status(400).json({ message: 'Student ID is required' });
+
+    const isObjectId = mongoose.Types.ObjectId.isValid(studentId);
+    let userObj = await User.findOne({
+      $or: [
+        { _id: isObjectId ? studentId : null },
+        { studentIdStr: studentId },
+        { email: studentId }
+      ].filter(Boolean)
+    });
+
+    let studentObj = await Student.findOne({
+      $or: [
+        { _id: isObjectId ? studentId : null },
+        { userId: isObjectId ? studentId : null },
+        { studentIdCode: studentId },
+        { email: studentId }
+      ].filter(Boolean)
+    });
+
+    if (!userObj && studentObj && studentObj.userId) {
+      userObj = await User.findById(studentObj.userId);
+    }
+    if (!studentObj && userObj) {
+      studentObj = await Student.findOne({ userId: userObj._id }) || await Student.findOne({ email: userObj.email });
+    }
+
+    if (!userObj && !studentObj) {
+      return res.status(404).json({ message: 'Candidate account not found' });
+    }
+
+    if (userObj) {
+      userObj.status = 'Active';
+      await userObj.save();
+    }
+    if (studentObj) {
+      studentObj.status = 'Active';
+      await studentObj.save();
+    }
+
+    await AuditLog.create({
+      userId: req.user._id,
+      userName: req.user.name,
+      role: req.user.role,
+      action: 'FACULTY_UNBLOCK_STUDENT',
+      entityType: 'USER',
+      entityId: userObj?._id?.toString() || studentObj?._id?.toString(),
+      instituteId: req.user.instituteId,
+      description: `Faculty ${req.user.name} UNBLOCKED candidate ${userObj?.name || studentObj?.name}.`
+    }).catch(() => null);
+
+    return res.json({ message: `Candidate ${userObj?.name || studentObj?.name} account has been UNBLOCKED.`, status: 'Active' });
+  } catch (error) {
+    console.error('[Unblock Student Error]', error);
+    return res.status(500).json({ message: 'Failed to unblock candidate account' });
+  }
+};
+
+// @desc    Get Candidate Profile & Exam History Details
+// @route   GET /api/faculty/students/:studentId/profile
+// @access  Private (FACULTY, INSTITUTE, ADMIN)
+const getStudentProfile = async (req, res) => {
+  try {
+    const { studentId } = req.params;
+    const isObjectId = mongoose.Types.ObjectId.isValid(studentId);
+
+    let userObj = await User.findOne({
+      $or: [
+        { _id: isObjectId ? studentId : null },
+        { studentIdStr: studentId },
+        { email: studentId }
+      ].filter(Boolean)
+    });
+
+    let studentObj = await Student.findOne({
+      $or: [
+        { _id: isObjectId ? studentId : null },
+        { userId: isObjectId ? studentId : null },
+        { studentIdCode: studentId },
+        { email: studentId }
+      ].filter(Boolean)
+    });
+
+    if (!userObj && studentObj && studentObj.userId) {
+      userObj = await User.findById(studentObj.userId);
+    }
+    if (!studentObj && userObj) {
+      studentObj = await Student.findOne({ userId: userObj._id }) || await Student.findOne({ email: userObj.email });
+    }
+
+    if (!userObj && !studentObj) {
+      return res.status(404).json({ message: 'Student profile not found' });
+    }
+
+    const effectiveUserId = userObj?._id || studentObj?.userId;
+
+    const attempts = await TestAttempt.find({ studentId: effectiveUserId })
+      .populate('testId', 'testName subject')
+      .sort({ startedAt: -1 });
+
+    const totalAttempts = attempts.length;
+    const totalViolations = attempts.reduce((acc, a) => acc + (a.violationCount || 0), 0);
+
+    return res.json({
+      profile: {
+        _id: userObj?._id || studentObj?._id,
+        studentId: effectiveUserId,
+        studentIdCode: userObj?.studentIdStr || studentObj?.studentIdCode || 'STU-XXXX',
+        name: userObj?.name || studentObj?.name,
+        email: userObj?.email || studentObj?.email,
+        phone: userObj?.phone || studentObj?.phone || studentObj?.contactNumber || 'N/A',
+        collegeName: userObj?.collegeName || studentObj?.collegeName || 'Global Institute of Technology',
+        department: studentObj?.department || userObj?.department || 'Computer Science & Engineering',
+        course: studentObj?.course || userObj?.course || 'B.Tech',
+        year: studentObj?.year || userObj?.year || '3rd Year',
+        semester: studentObj?.semester || userObj?.semester || 'Semester 6',
+        cgpa: studentObj?.cgpa || userObj?.cgpa || 8.5,
+        status: userObj?.status || studentObj?.status || 'Active',
+        totalAttempts,
+        totalViolations,
+        attempts: attempts.map(a => ({
+          attemptId: a.attemptId,
+          testName: a.testId?.testName || 'Exam',
+          startedAt: a.startedAt,
+          status: a.status,
+          score: a.score,
+          totalMarks: a.totalMarks,
+          violationCount: a.violationCount || 0
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('[Get Student Profile Error]', error);
+    return res.status(500).json({ message: 'Failed to fetch student profile' });
+  }
+};
+
+// @desc    Get All Students List for Faculty Dashboard Control
+// @route   GET /api/faculty/students
+// @access  Private (FACULTY, INSTITUTE, ADMIN)
+const getAllStudentsList = async (req, res) => {
+  try {
+    const students = await User.find({ role: 'STUDENT' })
+      .select('name email studentIdStr collegeName course year department status createdAt')
+      .sort({ name: 1 });
+
+    return res.json({ students });
+  } catch (error) {
+    console.error('[Get Students List Error]', error);
+    return res.status(500).json({ message: 'Failed to fetch student list' });
+  }
+};
+
 module.exports = {
   getFacultyDashboard,
   createQuestion,
@@ -813,5 +1036,9 @@ module.exports = {
   getStudentAttemptsList,
   getAttemptDetails,
   evaluateSubjectiveAnswers,
-  exportResultsReport
+  exportResultsReport,
+  blockStudent,
+  unblockStudent,
+  getStudentProfile,
+  getAllStudentsList
 };

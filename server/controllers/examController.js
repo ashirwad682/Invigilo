@@ -30,6 +30,13 @@ const startExam = async (req, res) => {
       return res.status(404).json({ message: 'Examination not found in database.' });
     }
 
+    if (req.user.status === 'Blocked' || req.user.status === 'Suspended') {
+      return res.status(403).json({
+        message: 'Account Blocked — Your candidate account has been suspended by Faculty/Institute Administrator. You are not authorized to start or launch examinations.',
+        isBlocked: true
+      });
+    }
+
     const now = new Date();
     const testStartDate = new Date(test.startDate);
     const testEndDate = new Date(test.endDate || new Date(testStartDate.getTime() + ((test.durationMinutes || 60) * 60000)));

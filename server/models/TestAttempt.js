@@ -72,7 +72,11 @@ const testAttemptSchema = new mongoose.Schema({
   recordingSize: { type: Number },
   recordingDurationSeconds: { type: Number },
   // Real-time canvas live preview thumbnail
-  liveFrame: { type: String }
+  liveFrame: { type: String },
+  // Faculty Force Submit & Explanation
+  facultyExplanation: { type: String },
+  submittedByFaculty: { type: Boolean, default: false },
+  submittedByFacultyName: { type: String }
 }, { timestamps: true });
 
 testAttemptSchema.index({ studentId: 1, testId: 1 }, { unique: true });

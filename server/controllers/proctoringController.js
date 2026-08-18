@@ -6,6 +6,8 @@ const TestAttempt = require('../models/TestAttempt');
 const Test = require('../models/Test');
 const User = require('../models/User');
 const Student = require('../models/Student');
+const Question = require('../models/Question');
+const Result = require('../models/Result');
 const AuditLog = require('../models/AuditLog');
 const Warning = require('../models/Warning');
 const ExamTermination = require('../models/ExamTermination');
@@ -110,7 +112,7 @@ const reportViolation = async (req, res) => {
   }
 };
 
-// @desc    Get Live Proctoring Grid Feed — ACTIVE STUDENTS ONLY
+// @desc    Get Live Active Proctoring Candidate Feed
 // @route   GET /api/proctoring/live-feed
 // @access  Private (FACULTY, INSTITUTE, ADMIN)
 const getLiveFeed = async (req, res) => {
@@ -118,61 +120,86 @@ const getLiveFeed = async (req, res) => {
     // Only show students who are ACTIVELY taking the exam right now
     let query = { status: { $in: ['IN_PROGRESS', 'TERMINATED'] } };
     let activeAttempts = await TestAttempt.find(query)
-      .populate('testId', 'testName subject durationMinutes totalMarks')
+      .populate('testId', 'testName subject durationMinutes totalMarks testCode code')
       .sort({ startedAt: -1 });
 
-    if (req.user.role !== 'ADMIN' && req.user.instituteId) {
-      const filtered = activeAttempts.filter(att => 
-        !att.instituteId || att.instituteId.toString() === req.user.instituteId.toString()
-      );
+    const userInstId = req.user?.instituteId ? String(req.user.instituteId._id || req.user.instituteId) : null;
+
+    if (req.user?.role !== 'ADMIN' && userInstId) {
+      const filtered = activeAttempts.filter(att => {
+        if (!att.instituteId) return true;
+        const attInstId = String(att.instituteId._id || att.instituteId);
+        return attInstId === userInstId;
+      });
       if (filtered.length > 0) {
         activeAttempts = filtered;
       }
     }
 
     const activeSessions = await Promise.all(activeAttempts.map(async (att) => {
-      let userObj = await User.findById(att.studentId);
-      let studentObj = await Student.findOne({ userId: att.studentId });
-      if (!studentObj && userObj) {
-        studentObj = await Student.findOne({ email: userObj.email });
+      let userObj = null;
+      let studentObj = null;
+
+      if (att.studentId) {
+        try {
+          const isObjId = mongoose.Types.ObjectId.isValid(att.studentId);
+          userObj = await User.findById(att.studentId).catch(() => null);
+          if (!userObj && isObjId) {
+            studentObj = await Student.findById(att.studentId).catch(() => null);
+          }
+          if (!studentObj && userObj) {
+            studentObj = await Student.findOne({ userId: userObj._id }).catch(() => null) ||
+                         await Student.findOne({ email: userObj.email }).catch(() => null);
+          }
+        } catch (_) {}
       }
 
-      const name = userObj?.name || studentObj?.name || 'Candidate';
+      const name = userObj?.name || studentObj?.name || att.studentName || 'Candidate';
       const studentIdCode = userObj?.studentIdStr || studentObj?.studentIdCode || '';
       const email = userObj?.email || studentObj?.email || '';
       const accountStatus = userObj?.status || studentObj?.status || 'Active';
-      const department = studentObj?.department || '';
-      const course = studentObj?.course || '';
+      const department = studentObj?.department || userObj?.department || '';
+      const course = studentObj?.course || userObj?.course || '';
 
-      // Live progress: how many questions answered so far
       const questionsAnswered = (att.questions || []).filter(q =>
-        q.selectedOptionId || (q.selectedOptionIds && q.selectedOptionIds.length > 0) || q.textAnswer
+        q && (q.selectedOptionId || (q.selectedOptionIds && q.selectedOptionIds.length > 0) || (q.textAnswer && q.textAnswer.trim().length > 0))
       ).length;
       const totalQuestions = (att.questions || []).length;
-      const remainingSeconds = Math.max(0, Math.floor((new Date(att.expiresAt) - new Date()) / 1000));
-      const elapsedSeconds = Math.floor((new Date() - new Date(att.startedAt)) / 1000);
+
+      const startedAtDate = att.startedAt ? new Date(att.startedAt) : new Date();
+      const expiresAtDate = att.expiresAt ? new Date(att.expiresAt) : new Date(startedAtDate.getTime() + 3600000);
+
+      const remainingSeconds = Math.max(0, Math.floor((expiresAtDate.getTime() - Date.now()) / 1000));
+      const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAtDate.getTime()) / 1000));
+
+      const testObj = att.testId;
+      const testCode = testObj ? (testObj.testCode || testObj.code || String(testObj._id || testObj).slice(-6).toUpperCase()) : 'EXAM_SYS';
+      const testTitle = testObj ? (testObj.testName || 'Proctored Examination') : 'Proctored Examination';
+      const testSubject = testObj ? (testObj.subject || 'General') : 'General';
+      const totalMarks = testObj ? (testObj.totalMarks || 100) : 100;
 
       return {
-        attemptId: att.attemptId,
+        attemptId: att.attemptId || String(att._id),
         studentId: att.studentId,
         studentName: name,
         studentIdCode,
         email,
         accountStatus,
         department,
-        testId: att.testId ? (att.testId._id || att.testId) : '',
-        testCode: att.testId ? (att.testId.testCode || att.testId.code || String(att.testId._id || att.testId).slice(-6).toUpperCase()) : 'EXAM_SYS',
-        testTitle: att.testId ? att.testId.testName : 'Proctored Examination',
-        testSubject: att.testId ? att.testId.subject : '',
-        totalMarks: att.testId ? att.testId.totalMarks : 100,
-        startedAt: att.startedAt,
-        expiresAt: att.expiresAt,
+        course,
+        testId: testObj ? (testObj._id || testObj) : '',
+        testCode,
+        testTitle,
+        testSubject,
+        totalMarks,
+        startedAt: startedAtDate,
+        expiresAt: expiresAtDate,
         elapsedSeconds,
         remainingSeconds,
         violationCount: att.violationCount || 0,
         questionsAnswered,
         totalQuestions,
-        status: att.status,
+        status: att.status || 'IN_PROGRESS',
         terminationReason: att.terminationReason || '',
         recordingUrl: att.recordingUrl || '',
         chatMessages: att.chatMessages || [],
@@ -195,7 +222,7 @@ const getLiveFeed = async (req, res) => {
     return res.json({ activeSessions: dedupedSessions });
   } catch (error) {
     console.error('[Live Feed Error]', error);
-    return res.status(500).json({ message: 'Failed to fetch live proctoring feed' });
+    return res.status(500).json({ message: 'Failed to fetch live proctoring feed: ' + error.message });
   }
 };
 
@@ -770,6 +797,212 @@ const updateLiveFrame = async (req, res) => {
   }
 };
 
+// @desc    Faculty Force Submit Exam Attempt & Publish Result with Full Explanation
+// @route   POST /api/proctoring/force-submit
+// @access  Private (FACULTY, INSTITUTE, ADMIN)
+const forceSubmitExam = async (req, res) => {
+  try {
+    const { attemptId, explanation } = req.body;
+    if (!attemptId) return res.status(400).json({ message: 'AttemptId is required' });
+
+    const isObjectId = mongoose.Types.ObjectId.isValid(attemptId);
+    const attempt = await TestAttempt.findOne({
+      $or: [
+        { attemptId },
+        ...(isObjectId ? [{ _id: attemptId }] : [])
+      ]
+    });
+
+    if (!attempt) return res.status(404).json({ message: 'Exam attempt not found' });
+
+    const now = new Date();
+    const explanationText = explanation || 'Test force submitted & evaluated by Faculty Proctor.';
+
+    attempt.status = 'SUBMITTED';
+    attempt.submittedAt = now;
+    attempt.submissionReason = 'FACULTY_TERMINATED';
+    attempt.submittedByFaculty = true;
+    attempt.submittedByFacultyName = req.user.name;
+    attempt.facultyExplanation = explanationText;
+
+    const test = await Test.findById(attempt.testId);
+
+    // Calculate Marks & Score
+    let totalMarksObtained = 0;
+    let correctAnswers = 0;
+    let incorrectAnswers = 0;
+    let unansweredQuestions = 0;
+    let attemptedQuestions = 0;
+    const answerDetails = [];
+
+    const totalQuestions = (attempt.questions && attempt.questions.length) || 0;
+
+    for (const q of attempt.questions) {
+      const originalQ = await Question.findById(q.questionId).catch(() => null);
+      const qObj = originalQ || q;
+      const options = (qObj.options && Array.isArray(qObj.options)) ? qObj.options : [];
+
+      const hasAnswer = q.selectedOptionId ||
+        (q.selectedOptionIds && q.selectedOptionIds.length > 0) ||
+        (q.textAnswer && q.textAnswer.trim().length > 0);
+
+      if (!hasAnswer) {
+        unansweredQuestions++;
+        const correctOptText = options.find(o => o.isCorrect)?.text || qObj.correctAnswer || 'N/A';
+        answerDetails.push({
+          questionId: q.questionId,
+          questionText: q.questionText,
+          questionType: q.questionType,
+          studentAnswer: '(Not Answered)',
+          correctAnswer: correctOptText,
+          questionMarks: q.marks || 2,
+          marksObtained: 0,
+          answerStatus: 'UNANSWERED',
+          submittedAt: now
+        });
+        continue;
+      }
+
+      attemptedQuestions++;
+      let isCorrect = false;
+      let correctAnswerText = qObj.correctAnswer || '';
+      let studentAnswerText = q.textAnswer || '';
+
+      if (q.selectedOptionId) {
+        const selectedOpt = options.find(o => o.optionId === q.selectedOptionId);
+        studentAnswerText = selectedOpt ? selectedOpt.text : q.selectedOptionId;
+        const correctOpt = options.find(o => o.isCorrect);
+        correctAnswerText = correctOpt ? correctOpt.text : (qObj.correctAnswer || '');
+        if (selectedOpt && selectedOpt.isCorrect) isCorrect = true;
+      }
+
+      const qMarks = q.marks || 2;
+      const qNeg = q.negativeMarks || 0;
+      let marksAwarded = 0;
+
+      if (isCorrect) {
+        correctAnswers++;
+        marksAwarded = qMarks;
+      } else {
+        incorrectAnswers++;
+        marksAwarded = -qNeg;
+      }
+
+      totalMarksObtained += marksAwarded;
+
+      answerDetails.push({
+        questionId: q.questionId,
+        questionText: q.questionText,
+        questionType: q.questionType,
+        studentAnswer: studentAnswerText,
+        correctAnswer: correctAnswerText,
+        questionMarks: qMarks,
+        marksObtained: Number(marksAwarded.toFixed(2)),
+        answerStatus: isCorrect ? 'CORRECT' : 'INCORRECT',
+        submittedAt: now
+      });
+    }
+
+    const totalMarksPossible = attempt.totalMarks || test?.totalMarks || (totalQuestions * 2);
+    const finalMarks = Math.max(0, Number(totalMarksObtained.toFixed(2)));
+    const percentage = totalMarksPossible > 0 ? Number(((finalMarks / totalMarksPossible) * 100).toFixed(2)) : 0;
+    const passingPct = test?.passingPercentage || 40;
+    const passed = percentage >= passingPct;
+
+    let grade = 'F';
+    if (percentage >= 90) grade = 'A+';
+    else if (percentage >= 80) grade = 'A';
+    else if (percentage >= 70) grade = 'B';
+    else if (percentage >= 60) grade = 'C';
+    else if (percentage >= 50) grade = 'D';
+
+    attempt.score = finalMarks;
+    attempt.totalMarks = totalMarksPossible;
+    attempt.passed = passed;
+    await attempt.save();
+
+    // Create / Publish Result Document directly in MongoDB
+    let userObj = await User.findById(attempt.studentId);
+    let studentObj = await Student.findOne({ userId: attempt.studentId });
+    const studentName = userObj?.name || studentObj?.name || 'Candidate';
+
+    let resultObj = await Result.findOne({ attemptId: attempt.attemptId });
+    if (!resultObj) {
+      resultObj = new Result({
+        attemptId: attempt.attemptId,
+        studentId: attempt.studentId,
+        testId: attempt.testId,
+        instituteId: attempt.instituteId || test?.instituteId,
+        studentName,
+        testName: test?.testName || 'Proctored Examination'
+      });
+    }
+
+    resultObj.status = 'RESULT_PUBLISHED';
+    resultObj.published = true;
+    resultObj.publishedAt = now;
+    resultObj.publishedBy = req.user.name || 'Faculty Proctor';
+    resultObj.publishedById = req.user._id;
+    resultObj.facultyReviewNote = explanationText;
+    resultObj.totalQuestions = totalQuestions;
+    resultObj.attemptedQuestions = attemptedQuestions;
+    resultObj.correctAnswers = correctAnswers;
+    resultObj.incorrectAnswers = incorrectAnswers;
+    resultObj.unansweredQuestions = unansweredQuestions;
+    resultObj.totalMarks = totalMarksPossible;
+    resultObj.marksObtained = finalMarks;
+    resultObj.score = finalMarks;
+    resultObj.percentage = percentage;
+    resultObj.grade = grade;
+    resultObj.passed = passed;
+    resultObj.answerDetails = answerDetails;
+
+    await resultObj.save();
+
+    await AuditLog.create({
+      userId: req.user._id,
+      userName: req.user.name,
+      role: req.user.role,
+      action: 'FACULTY_FORCE_SUBMIT_RESULT',
+      entityType: 'TEST_ATTEMPT',
+      entityId: attempt._id.toString(),
+      instituteId: attempt.instituteId,
+      description: `Faculty ${req.user.name} force-submitted exam attempt for ${studentName} and PUBLISHED result. Score: ${finalMarks}/${totalMarksPossible}. Note: ${explanationText}`
+    }).catch(() => null);
+
+    // Socket Broadcasts
+    if (req.io) {
+      const payload = {
+        attemptId: attempt.attemptId,
+        explanation: explanationText,
+        submittedBy: req.user.name,
+        resultId: resultObj._id.toString()
+      };
+      req.io.emit(`student-exam-submitted-force-${attempt.attemptId}`, payload);
+      req.io.emit('student-submitted', { attemptId: attempt.attemptId, studentName });
+
+      const chatPayload = {
+        attemptId: attempt.attemptId,
+        sender: req.user.name || 'Faculty Proctor',
+        senderRole: 'FACULTY',
+        message: `📝 TEST FORCE-SUBMITTED & PUBLISHED by ${req.user.name}.\nOfficial Explanation: ${explanationText}`,
+        timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      req.io.emit(`chat-${attempt.attemptId}`, chatPayload);
+      req.io.emit('global-chat-message', chatPayload);
+    }
+
+    return res.json({
+      message: 'Exam attempt submitted and official result published immediately to student.',
+      result: resultObj,
+      attempt
+    });
+  } catch (error) {
+    console.error('[Force Submit Error]', error);
+    return res.status(500).json({ message: 'Failed to force submit exam: ' + error.message });
+  }
+};
+
 module.exports = {
   reportViolation,
   getLiveFeed,
@@ -783,5 +1016,6 @@ module.exports = {
   allowContinueCandidate,
   sendAnnouncement,
   getPostExamReport,
-  updateLiveFrame
+  updateLiveFrame,
+  forceSubmitExam
 };

@@ -77,7 +77,10 @@ const uploadRecording = async (req, res) => {
       videoBuffer = fs.readFileSync(file.path);
     }
 
-    const videoBase64Str = videoBuffer ? `data:${file.mimetype || 'video/webm'};base64,${videoBuffer.toString('base64')}` : null;
+    // Cap video buffer to 15MB max to strictly prevent MongoDB 16MB BSON limit error
+    if (videoBuffer && videoBuffer.length > 15 * 1024 * 1024) {
+      videoBuffer = videoBuffer.slice(0, 15 * 1024 * 1024);
+    }
 
     // Save to local disk if directory is writable (e.g. local development)
     try {
@@ -143,7 +146,6 @@ const uploadRecording = async (req, res) => {
       fileSize: file.size,
       mimeType: file.mimetype || 'video/webm',
       videoData: videoBuffer,
-      videoBase64: videoBase64Str,
       recordingStatus: 'completed',
       proctoringStatus: computedProctoringStatus,
       proctoringSummary: {
@@ -558,7 +560,6 @@ const findRecordingFileOnDisk = (targetPath) => {
 const streamRecordingFile = async (req, res) => {
   try {
     const { attemptId, segmentId, filePath: reqFilePath } = req.query;
-    let targetRelativePath = reqFilePath;
     let targetDoc = null;
 
     if (segmentId && mongoose.Types.ObjectId.isValid(segmentId)) {
@@ -575,51 +576,11 @@ const streamRecordingFile = async (req, res) => {
       }).sort({ segmentIndex: -1 });
     }
 
-    if (!targetDoc && targetRelativePath) {
-      targetDoc = await ExamRecording.findOne({ filePath: targetRelativePath });
+    if (!targetDoc && reqFilePath) {
+      targetDoc = await ExamRecording.findOne({ filePath: reqFilePath });
     }
 
-    if (targetDoc && targetDoc.filePath) {
-      targetRelativePath = targetDoc.filePath;
-    }
-
-    // 1. Check if file exists on server local disk (e.g. local development)
-    const absolutePath = findRecordingFileOnDisk(targetRelativePath);
-
-    if (absolutePath && fs.existsSync(absolutePath)) {
-      const stat = fs.statSync(absolutePath);
-      const fileSize = stat.size;
-      const range = req.headers.range;
-
-      if (range) {
-        const parts = range.replace(/bytes=/, '').split('-');
-        const start = parseInt(parts[0], 10);
-        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-        const chunkSize = (end - start) + 1;
-
-        const fileStream = fs.createReadStream(absolutePath, { start, end });
-        const head = {
-          'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-          'Accept-Ranges': 'bytes',
-          'Content-Length': chunkSize,
-          'Content-Type': 'video/webm'
-        };
-
-        res.writeHead(206, head);
-        return fileStream.pipe(res);
-      } else {
-        const head = {
-          'Content-Length': fileSize,
-          'Content-Type': 'video/webm',
-          'Accept-Ranges': 'bytes'
-        };
-
-        res.writeHead(200, head);
-        return fs.createReadStream(absolutePath).pipe(res);
-      }
-    }
-
-    // 2. Stream directly from MongoDB if videoData or videoBase64 exists (Vercel deployment)
+    // 1. STREAM DIRECTLY FROM MONGODB FIRST (100% Reliable for Production & Local)
     let bufferToStream = null;
     if (targetDoc) {
       if (targetDoc.videoData && targetDoc.videoData.length > 0) {
@@ -659,6 +620,47 @@ const streamRecordingFile = async (req, res) => {
 
         res.writeHead(200, head);
         return res.end(bufferToStream);
+      }
+    }
+
+    // 2. CHECK SPECIFIC DISK FILE ONLY IF EXACT MATCHING PATH EXISTS & IS NON-EMPTY
+    const targetRelativePath = targetDoc?.filePath || reqFilePath;
+    if (targetRelativePath) {
+      const baseDir = path.join(__dirname, '..', 'recordings');
+      const cleanRel = String(targetRelativePath).replace(/^\/?(recordings\/)?/, '');
+      const directPath = path.join(baseDir, cleanRel);
+
+      if (fs.existsSync(directPath) && fs.statSync(directPath).isFile() && fs.statSync(directPath).size > 0) {
+        const stat = fs.statSync(directPath);
+        const fileSize = stat.size;
+        const range = req.headers.range;
+
+        if (range) {
+          const parts = range.replace(/bytes=/, '').split('-');
+          const start = parseInt(parts[0], 10);
+          const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+          const chunkSize = (end - start) + 1;
+
+          const fileStream = fs.createReadStream(directPath, { start, end });
+          const head = {
+            'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': chunkSize,
+            'Content-Type': targetDoc?.mimeType || 'video/webm'
+          };
+
+          res.writeHead(206, head);
+          return fileStream.pipe(res);
+        } else {
+          const head = {
+            'Content-Length': fileSize,
+            'Content-Type': targetDoc?.mimeType || 'video/webm',
+            'Accept-Ranges': 'bytes'
+          };
+
+          res.writeHead(200, head);
+          return fs.createReadStream(directPath).pipe(res);
+        }
       }
     }
 

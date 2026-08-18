@@ -15,7 +15,8 @@ const {
   allowContinueCandidate,
   sendAnnouncement,
   getPostExamReport,
-  updateLiveFrame
+  updateLiveFrame,
+  forceSubmitExam
 } = require('../controllers/proctoringController');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
@@ -54,6 +55,7 @@ router.post('/warn', protect, authorize('FACULTY', 'INSTITUTE', 'ADMIN'), warnCa
 router.post('/continue', protect, authorize('FACULTY', 'INSTITUTE', 'ADMIN'), allowContinueCandidate);
 router.post('/terminate', protect, authorize('FACULTY', 'INSTITUTE', 'ADMIN'), terminateExam);
 router.post('/resume', protect, authorize('FACULTY', 'INSTITUTE', 'ADMIN'), resumeExam);
+router.post('/force-submit', protect, authorize('FACULTY', 'INSTITUTE', 'ADMIN'), forceSubmitExam);
 router.post('/announcement', protect, authorize('FACULTY', 'INSTITUTE', 'ADMIN'), sendAnnouncement);
 router.get('/report/:testId', protect, authorize('FACULTY', 'INSTITUTE', 'ADMIN'), getPostExamReport);
 

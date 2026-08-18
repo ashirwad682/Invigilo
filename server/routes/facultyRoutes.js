@@ -15,7 +15,11 @@ const {
   getStudentAttemptsList,
   getAttemptDetails,
   evaluateSubjectiveAnswers,
-  exportResultsReport
+  exportResultsReport,
+  blockStudent,
+  unblockStudent,
+  getStudentProfile,
+  getAllStudentsList
 } = require('../controllers/facultyController');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
@@ -39,5 +43,11 @@ router.get('/attempts', getStudentAttemptsList);
 router.get('/attempts/:attemptId', getAttemptDetails);
 router.patch('/attempts/:attemptId/evaluate', evaluateSubjectiveAnswers);
 router.get('/results/export', exportResultsReport);
+
+// Student Account Management & Profile Controls
+router.get('/students', getAllStudentsList);
+router.get('/students/:studentId/profile', getStudentProfile);
+router.post('/students/block', blockStudent);
+router.post('/students/unblock', unblockStudent);
 
 module.exports = router;

@@ -828,7 +828,7 @@ const ExamInterface = () => {
                   mimeType = 'video/webm';
                 }
 
-                const recorder = new MediaRecorder(streamToRecord, { mimeType, videoBitsPerSecond: 1000000 });
+                const recorder = new MediaRecorder(streamToRecord, { mimeType, videoBitsPerSecond: 600000 });
                 recorder.ondataavailable = (evt) => {
                   if (evt.data && evt.data.size > 0) {
                     recordedChunksRef.current.push(evt.data);

@@ -289,6 +289,13 @@ const LiveProctoring = () => {
   const [isReviewDrawerOpen, setIsReviewDrawerOpen] = useState(false);
   const [reviewTab, setReviewTab] = useState('overview');
 
+  const [isForceSubmitModalOpen, setIsForceSubmitModalOpen] = useState(false);
+  const [forceSubmitExplanation, setForceSubmitExplanation] = useState('Candidate completed examination under live faculty supervision.');
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [studentProfile, setStudentProfile] = useState(null);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [blockingStatus, setBlockingStatus] = useState(false);
+
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [chatStore, setChatStore] = useState({});
@@ -545,6 +552,72 @@ const LiveProctoring = () => {
     } catch (err) {
       console.error(err);
       alert('Failed to resume exam session: ' + (err.response?.data?.message || err.message));
+    }
+  };
+
+  const handleForceSubmitExam = async (attempt) => {
+    try {
+      const targetAttempt = attempt || selectedAttempt;
+      if (!targetAttempt) return;
+      const res = await API.post('/proctoring/force-submit', {
+        attemptId: targetAttempt.attemptId || targetAttempt._id,
+        explanation: forceSubmitExplanation
+      });
+      alert(res.data.message || 'Exam submitted and result published cleanly!');
+      setIsForceSubmitModalOpen(false);
+      fetchLiveFeed();
+    } catch (err) {
+      console.error('[Force Submit Error]', err);
+      alert(err.response?.data?.message || 'Failed to force submit exam');
+    }
+  };
+
+  const handleFetchStudentProfile = async (studentIdOrCode) => {
+    setLoadingProfile(true);
+    setIsProfileModalOpen(true);
+    try {
+      const res = await API.get(`/faculty/students/${studentIdOrCode}/profile`);
+      setStudentProfile(res.data.profile);
+    } catch (err) {
+      console.error('[Fetch Student Profile Error]', err);
+      alert(err.response?.data?.message || 'Failed to load candidate profile');
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  const handleBlockStudent = async (studentIdOrCode) => {
+    setBlockingStatus(true);
+    try {
+      const res = await API.post('/faculty/students/block', {
+        studentId: studentIdOrCode,
+        reason: 'Violation of Examination Security Protocol'
+      });
+      alert(res.data.message || 'Student account BLOCKED!');
+      if (studentProfile) setStudentProfile(prev => ({ ...prev, status: 'Blocked' }));
+      fetchLiveFeed();
+    } catch (err) {
+      console.error('[Block Student Error]', err);
+      alert(err.response?.data?.message || 'Failed to block student account');
+    } finally {
+      setBlockingStatus(false);
+    }
+  };
+
+  const handleUnblockStudent = async (studentIdOrCode) => {
+    setBlockingStatus(true);
+    try {
+      const res = await API.post('/faculty/students/unblock', {
+        studentId: studentIdOrCode
+      });
+      alert(res.data.message || 'Student account UNBLOCKED!');
+      if (studentProfile) setStudentProfile(prev => ({ ...prev, status: 'Active' }));
+      fetchLiveFeed();
+    } catch (err) {
+      console.error('[Unblock Student Error]', err);
+      alert(err.response?.data?.message || 'Failed to unblock student account');
+    } finally {
+      setBlockingStatus(false);
     }
   };
 
@@ -1168,8 +1241,59 @@ const LiveProctoring = () => {
 
       {/* ── MODAL 4: BI-DIRECTIONAL LIVE CHAT & RECORDING EVIDENCE DRAWER ─── */}
       {isChatModalOpen && selectedAttempt && (
-        <Modal isOpen={true} onClose={() => setIsChatModalOpen(false)} title={`Live Chat & Evidence Inspector — ${selectedAttempt.studentName}`} style={{ maxWidth: '960px', width: '92vw' }}>
-          <div style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', height: '480px' }}>
+        <Modal isOpen={true} onClose={() => setIsChatModalOpen(false)} title={`Live Chat & Evidence Inspector — ${selectedAttempt.studentName}`} style={{ maxWidth: '980px', width: '94vw' }}>
+          <div>
+            {/* Top Faculty Action Control Bar */}
+            <div style={{
+              display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem',
+              padding: '0.75rem', background: '#f1f5f9', borderRadius: '12px', border: '1px solid #cbd5e1'
+            }}>
+              <button
+                onClick={() => { setIsResumeModalOpen(true); }}
+                style={{
+                  flex: 1, minWidth: '130px', padding: '0.5rem 0.75rem', borderRadius: '8px',
+                  background: '#16a34a', color: '#fff', border: 'none', fontWeight: '800',
+                  fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem'
+                }}
+              >
+                ▶️ Resume Test
+              </button>
+
+              <button
+                onClick={() => { setIsForceSubmitModalOpen(true); }}
+                style={{
+                  flex: 1, minWidth: '150px', padding: '0.5rem 0.75rem', borderRadius: '8px',
+                  background: 'linear-gradient(135deg, #0284c7, #0369a1)', color: '#fff', border: 'none', fontWeight: '800',
+                  fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem'
+                }}
+              >
+                📝 Force Submit & Result
+              </button>
+
+              <button
+                onClick={() => { handleFetchStudentProfile(selectedAttempt.studentId || selectedAttempt.studentIdCode || selectedAttempt.studentName); }}
+                style={{
+                  flex: 1, minWidth: '130px', padding: '0.5rem 0.75rem', borderRadius: '8px',
+                  background: '#4f46e5', color: '#fff', border: 'none', fontWeight: '800',
+                  fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem'
+                }}
+              >
+                👤 Student Profile
+              </button>
+
+              <button
+                onClick={() => { handleBlockStudent(selectedAttempt.studentId || selectedAttempt.studentIdCode || selectedAttempt.studentName); }}
+                style={{
+                  flex: 1, minWidth: '130px', padding: '0.5rem 0.75rem', borderRadius: '8px',
+                  background: '#dc2626', color: '#fff', border: 'none', fontWeight: '800',
+                  fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem'
+                }}
+              >
+                ⛔ Block Account
+              </button>
+            </div>
+
+            <div style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', height: '480px' }}>
             
             {/* Left Column: Proctoring Video Player & Evidence Capture */}
             <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '1.25rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -1315,6 +1439,7 @@ const LiveProctoring = () => {
             </div>
 
           </div>
+          </div>
         </Modal>
       )}
 
@@ -1374,6 +1499,97 @@ const LiveProctoring = () => {
               </div>
             )}
           </div>
+        </Modal>
+      )}
+
+      {/* ── MODAL 6: FORCE SUBMIT & EXPLANATION DIALOG ────────────────────── */}
+      {isForceSubmitModalOpen && selectedAttempt && (
+        <Modal isOpen={true} onClose={() => setIsForceSubmitModalOpen(false)} title="Force Submit Test & Publish Result">
+          <div>
+            <div style={{ background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '8px', padding: '0.75rem', marginBottom: '1rem', fontSize: '0.8rem', color: '#1e40af', fontWeight: '700' }}>
+              Force submit exam attempt for candidate <strong>{selectedAttempt.studentName}</strong>. The student score will be evaluated from current answers and the result will be published immediately to their scorecard with your official explanation.
+            </div>
+
+            <label style={{ fontSize: '0.8rem', fontWeight: '800', color: '#0f172a', display: 'block', marginBottom: '0.4rem' }}>Faculty Official Explanation / Decision Remarks</label>
+            <textarea
+              rows="4"
+              placeholder="Enter official faculty explanation to be displayed on student's result card..."
+              value={forceSubmitExplanation}
+              onChange={e => setForceSubmitExplanation(e.target.value)}
+              style={{ width: '100%', padding: '0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', fontWeight: '600', marginBottom: '1.25rem' }}
+            />
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem' }}>
+              <button onClick={() => setIsForceSubmitModalOpen(false)} className="btn btn-secondary" style={{ padding: '0.55rem 1.1rem', borderRadius: '8px', fontSize: '0.825rem' }}>Cancel</button>
+              <button onClick={() => handleForceSubmitExam(selectedAttempt)} className="btn btn-primary" style={{ padding: '0.55rem 1.25rem', borderRadius: '8px', fontSize: '0.825rem', background: '#0284c7', borderColor: '#0284c7' }}>Submit & Publish Result</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* ── MODAL 7: STUDENT PROFILE PREVIEW & ACCOUNT SECURITY MODAL ──────── */}
+      {isProfileModalOpen && (
+        <Modal isOpen={true} onClose={() => setIsProfileModalOpen(false)} title="Candidate Student Profile & Account Security">
+          {loadingProfile ? (
+            <div style={{ textAlign: 'center', padding: '2rem', color: '#64748b', fontWeight: '700' }}>Loading candidate profile details...</div>
+          ) : studentProfile ? (
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '1rem', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '1rem' }}>
+                <div style={{ width: 50, height: 50, borderRadius: '50%', background: 'linear-gradient(135deg,#6366f1,#818cf8)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '1.2rem' }}>
+                  {studentProfile.name?.charAt(0).toUpperCase()}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#0f172a' }}>{studentProfile.name}</div>
+                  <div style={{ fontSize: '0.775rem', color: '#64748b', fontWeight: '600' }}>
+                    Roll Code: <code style={{ color: '#6366f1' }}>{studentProfile.studentIdCode}</code> | Email: <code>{studentProfile.email}</code>
+                  </div>
+                </div>
+                <div style={{ padding: '0.3rem 0.75rem', borderRadius: '999px', fontWeight: '900', fontSize: '0.75rem', textTransform: 'uppercase', background: studentProfile.status === 'Blocked' ? '#fee2e2' : '#dcfce7', color: studentProfile.status === 'Blocked' ? '#dc2626' : '#15803d', border: `1px solid ${studentProfile.status === 'Blocked' ? '#fca5a5' : '#86efac'}` }}>
+                  {studentProfile.status === 'Blocked' ? '⛔ ACCOUNT BLOCKED' : '🟢 ACTIVE CANDIDATE'}
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.65rem' }}>
+                  <span style={{ fontSize: '0.675rem', color: '#64748b', fontWeight: '800', textTransform: 'uppercase', display: 'block' }}>Department</span>
+                  <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#0f172a' }}>{studentProfile.department}</span>
+                </div>
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.65rem' }}>
+                  <span style={{ fontSize: '0.675rem', color: '#64748b', fontWeight: '800', textTransform: 'uppercase', display: 'block' }}>Course & Year</span>
+                  <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#0f172a' }}>{studentProfile.course} ({studentProfile.year})</span>
+                </div>
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.65rem' }}>
+                  <span style={{ fontSize: '0.675rem', color: '#64748b', fontWeight: '800', textTransform: 'uppercase', display: 'block' }}>Total Violations</span>
+                  <span style={{ fontSize: '0.85rem', fontWeight: '800', color: studentProfile.totalViolations > 2 ? '#dc2626' : '#059669' }}>{studentProfile.totalViolations} Logged</span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '1rem', borderTop: '1px solid #e2e8f0' }}>
+                <span style={{ fontSize: '0.775rem', color: '#64748b', fontWeight: '600' }}>
+                  {studentProfile.status === 'Blocked' ? '⚠️ Candidate is blocked from starting any exams.' : 'Candidate is permitted to launch exams.'}
+                </span>
+                {studentProfile.status === 'Blocked' ? (
+                  <button
+                    onClick={() => handleUnblockStudent(studentProfile.studentId || studentProfile._id)}
+                    disabled={blockingStatus}
+                    style={{ padding: '0.65rem 1.25rem', borderRadius: '8px', background: '#16a34a', color: '#fff', border: 'none', fontWeight: '900', cursor: 'pointer', fontSize: '0.825rem' }}
+                  >
+                    🟢 UNBLOCK STUDENT ACCOUNT
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => handleBlockStudent(studentProfile.studentId || studentProfile._id)}
+                    disabled={blockingStatus}
+                    style={{ padding: '0.65rem 1.25rem', borderRadius: '8px', background: '#dc2626', color: '#fff', border: 'none', fontWeight: '900', cursor: 'pointer', fontSize: '0.825rem' }}
+                  >
+                    ⛔ BLOCK STUDENT ACCOUNT
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div style={{ textAlign: 'center', color: '#ef4444', fontWeight: '700' }}>Profile data unavailable</div>
+          )}
         </Modal>
       )}
 
