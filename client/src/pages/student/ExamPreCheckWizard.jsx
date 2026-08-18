@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import API from '../../services/api';
 import { AuthContext } from '../../context/AuthContext';
 import { SocketContext } from '../../context/SocketContext';
+import { WaitingForApprovalPage } from './ExamInterface';
 import {
   ShieldCheck, Camera, Mic, Monitor, Maximize, Wifi, Clock, AlertTriangle,
   CheckCircle, XCircle, ChevronRight, Lock, BookOpen, User, Building, FileText, Send, Globe,
@@ -240,6 +241,8 @@ const ExamPreCheckWizard = () => {
   const [testData, setTestData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isTerminated, setIsTerminated] = useState(false);
+  const [blockedAttemptId, setBlockedAttemptId] = useState(null);
   const [serverTime, setServerTime] = useState(new Date());
   const [countdownMs, setCountdownMs] = useState(0);
   const [instructionsRead, setInstructionsRead] = useState(false);
@@ -297,9 +300,12 @@ const ExamPreCheckWizard = () => {
         return;
       }
       if (res.data.existingAttemptStatus === 'TERMINATED') {
+        setIsTerminated(true);
+        setBlockedAttemptId(res.data.attemptId || test?.attemptId || null);
         setError('Your exam has been terminated by the faculty. You cannot continue until your exam is resumed by an authorized faculty member.');
         return;
       }
+      setIsTerminated(false);
       setTestData(prev => ({ ...prev, ...test, existingAttemptStatus: res.data.existingAttemptStatus }));
     } catch (err) {
       if (err.name === 'CanceledError' || err.name === 'AbortError' || err.code === 'ERR_CANCELED') return;
@@ -310,17 +316,26 @@ const ExamPreCheckWizard = () => {
   useEffect(() => {
     const c = new AbortController();
     fetchPreCheckDetails(c.signal);
+    return () => c.abort();
+  }, [testId]);
 
-    // Auto-poll for status changes (e.g. faculty resuming exam) every 4 seconds
-    const interval = setInterval(() => {
+  useEffect(() => {
+    if (!socket || !testId) return;
+    const handleSocketResume = () => {
+      setIsTerminated(false);
+      setError(null);
       fetchPreCheckDetails();
-    }, 4000);
+    };
+    socket.on(`resume-exam-${testId}`, handleSocketResume);
+    if (blockedAttemptId) socket.on(`resume-exam-${blockedAttemptId}`, handleSocketResume);
+    socket.on('student-exam-resumed', handleSocketResume);
 
     return () => {
-      c.abort();
-      clearInterval(interval);
+      socket.off(`resume-exam-${testId}`, handleSocketResume);
+      if (blockedAttemptId) socket.off(`resume-exam-${blockedAttemptId}`, handleSocketResume);
+      socket.off('student-exam-resumed', handleSocketResume);
     };
-  }, [testId]);
+  }, [socket, testId, blockedAttemptId]);
 
   const runSystemChecks = async () => {
     setChecks({ browser:'checking', camera:'checking', mic:'checking', screen: screenStream?'passed':'pending', fullscreen: document.fullscreenElement?'passed':'pending', network:'checking', session:'checking' });
@@ -485,6 +500,23 @@ const ExamPreCheckWizard = () => {
       </div>
     </Shell>
   );
+
+  if (isTerminated) {
+    return (
+      <WaitingForApprovalPage
+        testId={testId}
+        blockedAttemptId={blockedAttemptId || testId}
+        socket={socket}
+        user={user}
+        onApproved={() => {
+          setIsTerminated(false);
+          setError(null);
+          fetchPreCheckDetails();
+        }}
+        onReturnDashboard={() => navigate('/student/dashboard')}
+      />
+    );
+  }
 
   /* ── Error View ── */
   if (error) return (

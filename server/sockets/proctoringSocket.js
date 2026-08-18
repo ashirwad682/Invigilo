@@ -82,16 +82,20 @@ const setupProctoringSocket = (io) => {
     });
 
     // ── Screen Share Live Stream (Canvas Frame Relay) ──────────────────
-    // Student sends compressed JPEG frames of their shared screen
-    socket.on('screen-frame', ({ attemptId, frameData, width, height }) => {
-      // Broadcast to all faculty/admin clients watching this attempt
-      socket.broadcast.emit(`screen-frame-${attemptId}`, { frameData, width, height });
+    socket.on('screen-frame', (payload) => {
+      if (payload.attemptId) {
+        socket.broadcast.emit(`screen-frame-${payload.attemptId}`, payload);
+      }
+      if (payload._id) {
+        socket.broadcast.emit(`screen-frame-${payload._id}`, payload);
+      }
+      socket.broadcast.emit('global-screen-frame', payload);
     });
 
     // Faculty signals it is ready to watch a specific student's stream
     socket.on('faculty-watch', ({ attemptId }) => {
-      // Notify the student tab in that room to start streaming frames
       socket.broadcast.emit(`start-stream-${attemptId}`, { attemptId });
+      socket.broadcast.emit('global-start-stream', { attemptId });
     });
 
     // Faculty stops watching (saves bandwidth)

@@ -224,19 +224,23 @@ const getChatHistory = async (req, res) => {
 
     const attempts = await TestAttempt.find({ $or: queryOr }).select('chatMessages');
 
-    let allChatMessages = [];
-    const seenMsgs = new Set();
-
     attempts.forEach(att => {
       if (att.chatMessages && att.chatMessages.length > 0) {
         att.chatMessages.forEach(m => {
-          const key = `${m.sender}_${m.senderRole}_${m.message?.trim() || ''}_${m.timestamp}`;
+          const imgKey = m.image ? (m.image.length + '_' + String(m.image).slice(-30)) : 'noimg';
+          const key = m._id ? String(m._id) : `${m.sender}_${m.senderRole}_${m.message?.trim() || ''}_${m.timestamp || ''}_${imgKey}`;
           if (!seenMsgs.has(key)) {
             seenMsgs.add(key);
             allChatMessages.push(m);
           }
         });
       }
+    });
+
+    allChatMessages.sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeA - timeB;
     });
 
     return res.json({ chatMessages: allChatMessages });

@@ -74,7 +74,8 @@ const BATCH_OPTIONS_MAP = {
 
 const StudentRegisterPage = () => {
   const [currentStep, setCurrentStep] = useState(1);
-  const [institutes, setInstitutes] = useState([]);
+  const defaultFallbackInstitute = { _id: 'default_inst', instituteName: 'Global Institute of Technology', instituteCode: 'GIT' };
+  const [institutes, setInstitutes] = useState([defaultFallbackInstitute]);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [countryCode, setCountryCode] = useState('+91');
@@ -97,7 +98,7 @@ const StudentRegisterPage = () => {
     confirmPassword: '',
     phone: '+91 ',
     enrollmentNumber: '', // University Assigned Registration / Roll Number
-    instituteId: '',
+    instituteId: 'default_inst',
     course: 'B.Tech - Bachelor of Technology (4-Year)',
     department: 'Computer Science & Engineering',
     academicYear: '2024 - 2028 (Batch 2024)',
@@ -126,13 +127,21 @@ const StudentRegisterPage = () => {
 
   const fetchInstitutes = async () => {
     try {
-      const res = await API.get('/admin/institutes').catch(() => null);
-      if (res && res.data.institutes && res.data.institutes.length > 0) {
+      let res = await API.get('/auth/institutes').catch(() => null);
+      if (!res || !res.data?.institutes || res.data.institutes.length === 0) {
+        res = await API.get('/admin/institutes').catch(() => null);
+      }
+      if (res && res.data && res.data.institutes && res.data.institutes.length > 0) {
         setInstitutes(res.data.institutes);
         setFormData(prev => ({ ...prev, instituteId: res.data.institutes[0]._id }));
+      } else {
+        setInstitutes([defaultFallbackInstitute]);
+        setFormData(prev => ({ ...prev, instituteId: 'default_inst' }));
       }
     } catch (err) {
       console.error('Failed to fetch institutes:', err);
+      setInstitutes([defaultFallbackInstitute]);
+      setFormData(prev => ({ ...prev, instituteId: 'default_inst' }));
     }
   };
 
@@ -1140,7 +1149,7 @@ const StudentRegisterPage = () => {
                           </option>
                         ))
                       ) : (
-                        <option value="">Global Institute of Technology (Default University)</option>
+                        <option value="default_inst">Global Institute of Technology (Default University)</option>
                       )}
                     </select>
                   </div>

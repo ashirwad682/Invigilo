@@ -304,7 +304,7 @@ const registerStudent = async (req, res) => {
       section
     } = req.body;
 
-    if (!name || !email || !password || !instituteId || !department || !course) {
+    if (!name || !email || !password || !department || !course) {
       return res.status(400).json({ message: 'Please fill all required student fields' });
     }
 
@@ -313,9 +313,22 @@ const registerStudent = async (req, res) => {
       return res.status(400).json({ message: 'Account with this email already exists' });
     }
 
-    const institute = await Institute.findById(instituteId);
+    let institute = null;
+    if (instituteId && instituteId !== 'default_inst' && instituteId.match(/^[0-9a-fA-F]{24}$/)) {
+      institute = await Institute.findById(instituteId);
+    }
     if (!institute) {
-      return res.status(400).json({ message: 'Selected institute does not exist' });
+      institute = await Institute.findOne({ status: 'Active' });
+    }
+    if (!institute) {
+      institute = await Institute.findOne();
+    }
+    if (!institute) {
+      await ensureDatabaseSeeded();
+      institute = await Institute.findOne();
+    }
+    if (!institute) {
+      return res.status(400).json({ message: 'No registered university or institute found' });
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -331,6 +344,10 @@ const registerStudent = async (req, res) => {
       role: 'STUDENT',
       status: 'Active',
       instituteId: institute._id,
+      collegeName: institute.instituteName,
+      instituteName: institute.instituteName,
+      department: department || 'Computer Science & Engineering',
+      course: course || 'B.Tech - Computer Science & Engineering',
       departmentId: null,
       academicYear: academicYear || '2026-2027',
       semester: semester || '1',
@@ -346,8 +363,9 @@ const registerStudent = async (req, res) => {
       email: email.toLowerCase(),
       phone,
       instituteId: institute._id,
-      department,
-      course,
+      collegeName: institute.instituteName,
+      department: department || 'Computer Science & Engineering',
+      course: course || 'B.Tech - Computer Science & Engineering',
       academicYear: academicYear || '2026-2027',
       semester: semester || '1',
       section: section || 'A',
@@ -355,18 +373,12 @@ const registerStudent = async (req, res) => {
     });
 
     const token = generateToken(user._id, user.role, user.instituteId);
+    const enrichedUser = await enrichUserProfile(user);
 
     return res.status(201).json({
       message: 'Student registered successfully',
       token,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        studentIdStr: studentIdCode,
-        instituteId: user.instituteId
-      }
+      user: enrichedUser
     });
   } catch (error) {
     console.error('[Student Registration Error]', error);
@@ -380,11 +392,17 @@ const enrichUserProfile = async (userDoc) => {
   const userObj = userDoc.toObject ? userDoc.toObject() : { ...userDoc };
 
   let instDoc = null;
-  if (userObj.instituteId) {
+  if (userObj.instituteId && userObj.instituteId.toString().match(/^[0-9a-fA-F]{24}$/)) {
     instDoc = await Institute.findById(userObj.instituteId).catch(() => null);
-    if (instDoc) {
-      userObj.collegeName = instDoc.instituteName;
-      userObj.instituteName = instDoc.instituteName;
+  }
+  if (!instDoc) {
+    instDoc = (await Institute.findOne({ status: 'Active' }).catch(() => null)) || (await Institute.findOne().catch(() => null));
+  }
+  if (instDoc) {
+    userObj.collegeName = instDoc.instituteName;
+    userObj.instituteName = instDoc.instituteName;
+    if (!userObj.instituteId) {
+      userObj.instituteId = instDoc._id;
     }
   }
 
@@ -397,15 +415,15 @@ const enrichUserProfile = async (userDoc) => {
       userObj.collegeName = studentDoc.collegeName || userObj.collegeName || instDoc?.instituteName || 'Global Institute of Technology';
       userObj.instituteName = userObj.collegeName;
       userObj.course = studentDoc.course || userObj.course || 'B.Tech CSE';
-      userObj.department = studentDoc.department || userObj.department || 'Computer Science';
+      userObj.department = studentDoc.department || userObj.department || 'Computer Science & Engineering';
       userObj.academicYear = studentDoc.academicYear || userObj.academicYear || '2026-2027';
-      userObj.semester = studentDoc.semester || userObj.semester || '6';
+      userObj.semester = studentDoc.semester || userObj.semester || '1';
       userObj.section = studentDoc.section || userObj.section || 'A';
       userObj.cgpa = studentDoc.cgpa !== undefined ? studentDoc.cgpa : 8.8;
     } else {
       userObj.collegeName = userObj.collegeName || instDoc?.instituteName || 'Global Institute of Technology';
       userObj.instituteName = userObj.collegeName;
-      userObj.department = userObj.department || 'Computer Science';
+      userObj.department = userObj.department || 'Computer Science & Engineering';
       userObj.course = userObj.course || 'B.Tech CSE';
       userObj.studentIdStr = userObj.studentIdStr || 'STU-2026-0001';
     }
@@ -649,12 +667,31 @@ const getMe = async (req, res) => {
   }
 };
 
+// @desc    Get Public Institutes List for Student Registration
+// @route   GET /api/auth/institutes
+// @access  Public
+const getPublicInstitutes = async (req, res) => {
+  try {
+    let institutes = await Institute.find({ status: 'Active' }).select('_id instituteName instituteCode city state');
+    if (!institutes || institutes.length === 0) {
+      await ensureDatabaseSeeded();
+      institutes = await Institute.find().select('_id instituteName instituteCode city state');
+    }
+    return res.json({ institutes });
+  } catch (error) {
+    console.error('[getPublicInstitutes Error]', error);
+    return res.json({ institutes: [] });
+  }
+};
+
 module.exports = {
   login,
   adminLogin,
   registerStudent,
   getMe,
+  getPublicInstitutes,
   sendWhatsAppOTP,
   verifyWhatsAppOTP
 };
+
 

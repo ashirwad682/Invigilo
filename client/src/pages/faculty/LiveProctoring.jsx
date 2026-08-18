@@ -159,25 +159,43 @@ const ScreenPreviewTile = ({ attemptId, socket, isTerminated, studentName, onExp
   if (!imgRef.current) imgRef.current = new Image();
 
   useEffect(() => {
-    if (!socket || !attemptId) return;
+    if (!socket) return;
     const img = imgRef.current;
 
-    const handleFrame = ({ frameData }) => {
-      if (isTerminated) return;
-      img.onload = () => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        setHasFrame(true);
-        setLastUpdate(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-      };
-      img.src = frameData;
+    const handleFrame = (payload) => {
+      if (isTerminated || !payload?.frameData) return;
+      const isMatch = !attemptId ||
+        payload.attemptId === attemptId ||
+        payload._id === attemptId ||
+        (payload.studentName && studentName && payload.studentName.toLowerCase().includes(studentName.toLowerCase()));
+
+      if (isMatch) {
+        img.onload = () => {
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          setHasFrame(true);
+          setLastUpdate(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        };
+        img.src = payload.frameData;
+      }
     };
 
-    socket.on(`screen-frame-${attemptId}`, handleFrame);
-    return () => socket.off(`screen-frame-${attemptId}`, handleFrame);
-  }, [socket, attemptId, isTerminated]);
+    if (attemptId) {
+      socket.on(`screen-frame-${attemptId}`, handleFrame);
+      socket.emit('faculty-watch', { attemptId });
+    }
+    socket.on('global-screen-frame', handleFrame);
+
+    return () => {
+      if (attemptId) {
+        socket.off(`screen-frame-${attemptId}`, handleFrame);
+        socket.emit('faculty-unwatch', { attemptId });
+      }
+      socket.off('global-screen-frame', handleFrame);
+    };
+  }, [socket, attemptId, isTerminated, studentName]);
 
   if (isTerminated) {
     return (
@@ -261,8 +279,10 @@ const LiveProctoring = () => {
   const [chatInput, setChatInput] = useState('');
   const [chatStore, setChatStore] = useState({});
   const [attemptRecordingUrl, setAttemptRecordingUrl] = useState(null);
+  const [videoError, setVideoError] = useState(false);
 
   useEffect(() => {
+    setVideoError(false);
     if (!selectedAttempt || !isChatModalOpen) {
       setAttemptRecordingUrl(null);
       return;
@@ -1150,26 +1170,47 @@ const LiveProctoring = () => {
 
                 {/* HTML5 Video Element for Recording playback OR Animated AI Canvas */}
                 <div style={{ position: 'relative', width: '100%', height: '210px', borderRadius: '12px', overflow: 'hidden', border: '1px solid #cbd5e1', marginBottom: '1rem', background: '#0b0f19' }}>
-                  {attemptRecordingUrl ? (
-                    <video
-                      ref={chatVideoRef}
-                      crossOrigin="anonymous"
-                      src={attemptRecordingUrl?.startsWith('http') ? attemptRecordingUrl : `${import.meta.env.VITE_API_BASE_URL || ''}/api/exam-recordings/stream?attemptId=${selectedAttempt.attemptId}`}
-                      controls
-                      autoPlay
-                      loop
-                      muted
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <ProctoringFeedCanvas
-                      studentName={selectedAttempt.studentName}
-                      reason={selectedAttempt.terminationReason}
-                      canvasRef={chatVideoRef}
-                    />
-                  )}
+                  {(() => {
+                    const getRecordingStreamUrl = () => {
+                      if (attemptRecordingUrl) {
+                        if (attemptRecordingUrl.startsWith('http') || attemptRecordingUrl.startsWith('blob:')) return attemptRecordingUrl;
+                        if (attemptRecordingUrl.startsWith('/api/')) return attemptRecordingUrl;
+                        return attemptRecordingUrl.startsWith('/') ? attemptRecordingUrl : `/recordings/${attemptRecordingUrl}`;
+                      }
+                      const targetId = selectedAttempt.attemptId || selectedAttempt._id;
+                      return `/api/exam-recordings/stream?attemptId=${targetId}`;
+                    };
+                    const streamUrl = getRecordingStreamUrl();
+
+                    if (!videoError && streamUrl) {
+                      return (
+                        <video
+                          ref={chatVideoRef}
+                          crossOrigin="anonymous"
+                          src={streamUrl}
+                          controls
+                          autoPlay
+                          loop
+                          muted
+                          onError={() => {
+                            console.warn('[Video Player Error] Fallback to live surveillance feed canvas');
+                            setVideoError(true);
+                          }}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      );
+                    }
+
+                    return (
+                      <ProctoringFeedCanvas
+                        studentName={selectedAttempt.studentName}
+                        reason={selectedAttempt.terminationReason}
+                        canvasRef={chatVideoRef}
+                      />
+                    );
+                  })()}
                   <div style={{ position: 'absolute', top: '0.5rem', left: '0.5rem', background: 'rgba(15, 23, 42, 0.85)', color: '#fff', padding: '0.25rem 0.6rem', borderRadius: '6px', fontSize: '0.675rem', fontWeight: '800' }}>
-                    {attemptRecordingUrl ? '📹 RECORDED WEBM FEED' : '🎥 LIVE AI SURVEILLANCE FEED'}
+                    {!videoError && attemptRecordingUrl ? '📹 RECORDED WEBM FEED' : '🎥 LIVE AI SURVEILLANCE FEED'}
                   </div>
                 </div>
 

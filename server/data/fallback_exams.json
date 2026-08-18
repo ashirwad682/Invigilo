@@ -21542,5 +21542,1491 @@
     "updatedAt": "2026-08-01T05:43:43.984Z",
     "__v": 0,
     "savedAt": "2026-08-01T05:43:44.127Z"
+  },
+  {
+    "testName": "Mid",
+    "description": "Please ensure camera, microphone, and full-screen window parameters are active during the exam.",
+    "subject": "Data Structures & Algorithms",
+    "instituteId": "6a6d7c5e6700a070df991da1",
+    "facultyId": "6a6d7c5e6700a070df991da8",
+    "department": "Computer Science",
+    "course": "B.Tech CSE",
+    "academicYear": "2026-2027",
+    "semester": "7",
+    "durationMinutes": 60,
+    "totalMarks": 32,
+    "passingPercentage": 33,
+    "startDate": "2026-08-18T13:30:00.000Z",
+    "endDate": "2026-08-18T15:30:00.000Z",
+    "visibilityDate": "2026-08-18T13:30:00.000Z",
+    "questionSelectionType": "FIXED",
+    "questionCount": 31,
+    "shuffleQuestions": true,
+    "shuffleOptions": true,
+    "negativeMarking": true,
+    "negativeMarkValue": 0.5,
+    "marksPerQuestion": 2,
+    "accessCode": "EXAM-AA4FIG",
+    "code": "EXAM-AA4FIG",
+    "section": "A",
+    "batch": "2026",
+    "year": "2026-2027",
+    "instructions": "Please ensure camera, microphone, and full-screen window parameters are active during the exam.",
+    "embeddedQuestions": [
+      {
+        "_id": "6a6d7fff3c31e323bb43d9d9",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "In Tally Payroll configuration, components like Basic Pay and House Rent Allowance (HRA) are classified as:",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Deductions",
+            "isCorrect": true,
+            "_id": "6a6d7fff3c31e323bb43d9da"
+          },
+          {
+            "optionId": "b",
+            "text": "Earning for Employees",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9db"
+          },
+          {
+            "optionId": "c",
+            "text": "Employer Contributions",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9dc"
+          },
+          {
+            "optionId": "d",
+            "text": "Gratuity Funds",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9dd"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:27.878Z",
+        "updatedAt": "2026-08-01T05:11:27.878Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7fff3c31e323bb43d9d2",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which feature must be enabled in F11 to start tracking employee salary, attendance types, and payslips?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Maintain Payroll",
+            "isCorrect": true,
+            "_id": "6a6d7fff3c31e323bb43d9d3"
+          },
+          {
+            "optionId": "b",
+            "text": "Enable Cost Categories",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9d4"
+          },
+          {
+            "optionId": "c",
+            "text": "Track Job Costing",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9d5"
+          },
+          {
+            "optionId": "d",
+            "text": "Maintain Multi-Currency",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9d6"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:27.771Z",
+        "updatedAt": "2026-08-01T05:11:27.771Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7fff3c31e323bb43d9cb",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Under which primary group are tax ledgers such as CGST, SGST, and IGST created?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Current Assets",
+            "isCorrect": true,
+            "_id": "6a6d7fff3c31e323bb43d9cc"
+          },
+          {
+            "optionId": "b",
+            "text": "Duties & Taxes",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9cd"
+          },
+          {
+            "optionId": "c",
+            "text": "Current Liabilities",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9ce"
+          },
+          {
+            "optionId": "d",
+            "text": "Sundry Creditors",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9cf"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:27.657Z",
+        "updatedAt": "2026-08-01T05:11:27.657Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7fff3c31e323bb43d9c4",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "What are the constituent tax components automatically calculated by Tally for intra-state GST supplies?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "IGST only",
+            "isCorrect": true,
+            "_id": "6a6d7fff3c31e323bb43d9c5"
+          },
+          {
+            "optionId": "b",
+            "text": "CGST and SGST",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9c6"
+          },
+          {
+            "optionId": "c",
+            "text": "VAT and Excise Duty",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9c7"
+          },
+          {
+            "optionId": "d",
+            "text": "TDS and TCS",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9c8"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:27.548Z",
+        "updatedAt": "2026-08-01T05:11:27.548Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7fff3c31e323bb43d9bd",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which feature must be activated under F11 Accounting Features to automatically compute penal interest on overdue balances?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Activate Interest Calculation",
+            "isCorrect": true,
+            "_id": "6a6d7fff3c31e323bb43d9be"
+          },
+          {
+            "optionId": "b",
+            "text": "Maintain Budgets",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9bf"
+          },
+          {
+            "optionId": "c",
+            "text": "Enable Cost Centres",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9c0"
+          },
+          {
+            "optionId": "d",
+            "text": "Use Credit Limits",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9c1"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:27.427Z",
+        "updatedAt": "2026-08-01T05:11:27.427Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7fff3c31e323bb43d9b6",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "What inventory details can be tracked alongside stock items if enabled under advanced features?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Expiry dates and batch numbers",
+            "isCorrect": true,
+            "_id": "6a6d7fff3c31e323bb43d9b7"
+          },
+          {
+            "optionId": "b",
+            "text": "Employee attendance logs",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9b8"
+          },
+          {
+            "optionId": "c",
+            "text": "Bank reconciliation statements",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9b9"
+          },
+          {
+            "optionId": "d",
+            "text": "GPS location tracking",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9ba"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:27.311Z",
+        "updatedAt": "2026-08-01T05:11:27.311Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7fff3c31e323bb43d9af",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which voucher type configuration is designated as a \"Manufacturing Journal\" to convert raw materials into finished goods?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Stock Journal",
+            "isCorrect": true,
+            "_id": "6a6d7fff3c31e323bb43d9b0"
+          },
+          {
+            "optionId": "b",
+            "text": "Physical Stock",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9b1"
+          },
+          {
+            "optionId": "c",
+            "text": "Receipt Note",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9b2"
+          },
+          {
+            "optionId": "d",
+            "text": "Rejections Out",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9b3"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:27.200Z",
+        "updatedAt": "2026-08-01T05:11:27.200Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7fff3c31e323bb43d9a8",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "What does BOM stand for in Tally’s manufacturing workflow?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Balance of Materials",
+            "isCorrect": true,
+            "_id": "6a6d7fff3c31e323bb43d9a9"
+          },
+          {
+            "optionId": "b",
+            "text": "Bill of Materials",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9aa"
+          },
+          {
+            "optionId": "c",
+            "text": "Business Operation Matrix",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9ab"
+          },
+          {
+            "optionId": "d",
+            "text": "Batch Order Mechanism",
+            "isCorrect": false,
+            "_id": "6a6d7fff3c31e323bb43d9ac"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:27.083Z",
+        "updatedAt": "2026-08-01T05:11:27.083Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d9a1",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "To track items across multiple warehouses or storage locations, which feature must be activated in F11?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Maintain Multiple Godowns",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d9a2"
+          },
+          {
+            "optionId": "b",
+            "text": "Track Stock Categories",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d9a3"
+          },
+          {
+            "optionId": "c",
+            "text": "Enable Batch Numbers",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d9a4"
+          },
+          {
+            "optionId": "d",
+            "text": "Use Tracking Numbers",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d9a5"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.969Z",
+        "updatedAt": "2026-08-01T05:11:26.969Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d99a",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Units defined as a combination of two units, such as 1 Box = 10 Bottles, are known in Tally as:",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Simple Units",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d99b"
+          },
+          {
+            "optionId": "b",
+            "text": "Compound Units",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d99c"
+          },
+          {
+            "optionId": "c",
+            "text": "Dual Units",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d99d"
+          },
+          {
+            "optionId": "d",
+            "text": "Batch Units",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d99e"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.849Z",
+        "updatedAt": "2026-08-01T05:11:26.849Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d993",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which voucher type is used for adjustments and non-cash transactions like goods taken for personal use?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Receipt Voucher",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d994"
+          },
+          {
+            "optionId": "b",
+            "text": "Payment Voucher",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d995"
+          },
+          {
+            "optionId": "c",
+            "text": "Journal Voucher (F7)",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d996"
+          },
+          {
+            "optionId": "d",
+            "text": "Contra Voucher",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d997"
+          }
+        ],
+        "correctAnswer": "C",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.744Z",
+        "updatedAt": "2026-08-01T05:11:26.744Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d98c",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "How does a Trade Discount differ from a Cash Discount in Tally entry recording?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Trade discount is recorded as a separate ledger account",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d98d"
+          },
+          {
+            "optionId": "b",
+            "text": "Trade discount is given at the time of sale/purchase and not recorded separately",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d98e"
+          },
+          {
+            "optionId": "c",
+            "text": "Cash discount is never accounted for in ledger balances",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d98f"
+          },
+          {
+            "optionId": "d",
+            "text": "Trade discount applies exclusively to fixed assets",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d990"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.628Z",
+        "updatedAt": "2026-08-01T05:11:26.628Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d985",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "A Debit Note (Ctrl + F8) is primarily used in accounting to record:",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Sales Returns",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d986"
+          },
+          {
+            "optionId": "b",
+            "text": "Purchase Returns",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d987"
+          },
+          {
+            "optionId": "c",
+            "text": "Cash Discounts",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d988"
+          },
+          {
+            "optionId": "d",
+            "text": "Salary Payments",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d989"
+          }
+        ],
+        "correctAnswer": "B",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.509Z",
+        "updatedAt": "2026-08-01T05:11:26.509Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d97e",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which function key shortcut corresponds to a Sales Voucher?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "F7",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d97f"
+          },
+          {
+            "optionId": "b",
+            "text": "F8",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d980"
+          },
+          {
+            "optionId": "c",
+            "text": "F9",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d981"
+          },
+          {
+            "optionId": "d",
+            "text": "Ctrl + F8",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d982"
+          }
+        ],
+        "correctAnswer": "D",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.401Z",
+        "updatedAt": "2026-08-01T05:11:26.401Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d977",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which voucher type is strictly used when funds are transferred between a Cash Account and a Bank Account?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Payment Voucher (F5)",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d978"
+          },
+          {
+            "optionId": "b",
+            "text": "Receipt Voucher (F6)",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d979"
+          },
+          {
+            "optionId": "c",
+            "text": "Contra Voucher (F4)",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d97a"
+          },
+          {
+            "optionId": "d",
+            "text": "Journal Voucher (F7)",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d97b"
+          }
+        ],
+        "correctAnswer": "B",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.283Z",
+        "updatedAt": "2026-08-01T05:11:26.283Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d970",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Rent paid for an office building or factory is categorised under which type of account group?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Indirect Expenses or Direct Expenses",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d971"
+          },
+          {
+            "optionId": "b",
+            "text": "Fixed Assets",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d972"
+          },
+          {
+            "optionId": "c",
+            "text": "Capital Accounts",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d973"
+          },
+          {
+            "optionId": "d",
+            "text": "Current Liabilities",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d974"
+          }
+        ],
+        "correctAnswer": "C",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.163Z",
+        "updatedAt": "2026-08-01T05:11:26.163Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffe3c31e323bb43d969",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Bank accounts (such as HDFC Bank or SBI) are mapped under which primary group?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Bank A/c",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d96a"
+          },
+          {
+            "optionId": "b",
+            "text": "Secured Loans",
+            "isCorrect": true,
+            "_id": "6a6d7ffe3c31e323bb43d96b"
+          },
+          {
+            "optionId": "c",
+            "text": "Unsecured Loans",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d96c"
+          },
+          {
+            "optionId": "d",
+            "text": "Cash-in-Hand",
+            "isCorrect": false,
+            "_id": "6a6d7ffe3c31e323bb43d96d"
+          }
+        ],
+        "correctAnswer": "B",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:26.049Z",
+        "updatedAt": "2026-08-01T05:11:26.049Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d962",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "What is the correct group classification for supplier ledgers (Sundry Creditors)?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Current Assets",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d963"
+          },
+          {
+            "optionId": "b",
+            "text": "Sundry Creditors",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d964"
+          },
+          {
+            "optionId": "c",
+            "text": "Indirect Expenses",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d965"
+          },
+          {
+            "optionId": "d",
+            "text": "Direct Incomes",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d966"
+          }
+        ],
+        "correctAnswer": "D",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.926Z",
+        "updatedAt": "2026-08-01T05:11:25.926Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d95b",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Under which default primary group must a customer ledger (Sundry Debtor) be classified?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Capital A/c",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d95c"
+          },
+          {
+            "optionId": "b",
+            "text": "Sundry Debtors",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d95d"
+          },
+          {
+            "optionId": "c",
+            "text": "Loans Liability",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d95e"
+          },
+          {
+            "optionId": "d",
+            "text": "Current Liabilities",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d95f"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.801Z",
+        "updatedAt": "2026-08-01T05:11:25.801Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d954",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "How many predefined primary groups are available by default in Tally?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "15",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d955"
+          },
+          {
+            "optionId": "b",
+            "text": "20",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d956"
+          },
+          {
+            "optionId": "c",
+            "text": "28",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d957"
+          },
+          {
+            "optionId": "d",
+            "text": "32",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d958"
+          }
+        ],
+        "correctAnswer": "D",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.704Z",
+        "updatedAt": "2026-08-01T05:11:25.704Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d94d",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "What is the recommended practice when handling multiple company files to avoid selection errors?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Use unique Company Codes (short names like AS01)",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d94e"
+          },
+          {
+            "optionId": "b",
+            "text": "Rename files directly in Windows Explorer",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d94f"
+          },
+          {
+            "optionId": "c",
+            "text": "Keep all companies under identical names",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d950"
+          },
+          {
+            "optionId": "d",
+            "text": "Avoid saving passwords",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d951"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.589Z",
+        "updatedAt": "2026-08-01T05:11:25.589Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d946",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which utility sequence allows a user to back up company data safely to an external folder or pen drive?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Gateway of Tally → Alt + F3 → Backup",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d947"
+          },
+          {
+            "optionId": "b",
+            "text": "Gateway of Tally → F11 → Data Protection",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d948"
+          },
+          {
+            "optionId": "c",
+            "text": "Gateway of Tally → Ctrl + B",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d949"
+          },
+          {
+            "optionId": "d",
+            "text": "Gateway of Tally → Tools → Archive",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d94a"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.478Z",
+        "updatedAt": "2026-08-01T05:11:25.478Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d93f",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "During Company Creation, which field defines the operational tax and transaction period start date?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Mailing Name",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d940"
+          },
+          {
+            "optionId": "b",
+            "text": "Financial Year Beginning",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d941"
+          },
+          {
+            "optionId": "c",
+            "text": "Statutory Compliance Date",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d942"
+          },
+          {
+            "optionId": "d",
+            "text": "Books Beginning From",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d943"
+          }
+        ],
+        "correctAnswer": "D",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.384Z",
+        "updatedAt": "2026-08-01T05:11:25.384Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d938",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "What shortcut key is used to shut an open company when multiple companies are active?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Alt + F1",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d939"
+          },
+          {
+            "optionId": "b",
+            "text": "Alt + F3",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d93a"
+          },
+          {
+            "optionId": "c",
+            "text": "Ctrl + S",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d93b"
+          },
+          {
+            "optionId": "d",
+            "text": "Alt + F4",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d93c"
+          }
+        ],
+        "correctAnswer": "D",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.281Z",
+        "updatedAt": "2026-08-01T05:11:25.281Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d931",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which shortcut key sequence or combination is used to instantly quit or close Tally?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Ctrl + C",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d932"
+          },
+          {
+            "optionId": "b",
+            "text": "Alt + F4",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d933"
+          },
+          {
+            "optionId": "c",
+            "text": "Ctrl + Q",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d934"
+          },
+          {
+            "optionId": "d",
+            "text": "Esc",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d935"
+          }
+        ],
+        "correctAnswer": "D",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.185Z",
+        "updatedAt": "2026-08-01T05:11:25.185Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffd3c31e323bb43d92a",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which keyboard shortcut is utilised to open the Company Info menu from the Gateway of Tally?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Alt + F1",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d92b"
+          },
+          {
+            "optionId": "b",
+            "text": "Alt + F3",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d92c"
+          },
+          {
+            "optionId": "c",
+            "text": "Ctrl + A",
+            "isCorrect": true,
+            "_id": "6a6d7ffd3c31e323bb43d92d"
+          },
+          {
+            "optionId": "d",
+            "text": "Ctrl + Q",
+            "isCorrect": false,
+            "_id": "6a6d7ffd3c31e323bb43d92e"
+          }
+        ],
+        "correctAnswer": "C",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:25.070Z",
+        "updatedAt": "2026-08-01T05:11:25.070Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffc3c31e323bb43d923",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "What is the primary operational limitation of Tally's Educational Mode?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Cannot save any transaction data",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d924"
+          },
+          {
+            "optionId": "b",
+            "text": "Entries can only be passed on the 1st, 2nd, and 3rd day of every month",
+            "isCorrect": true,
+            "_id": "6a6d7ffc3c31e323bb43d925"
+          },
+          {
+            "optionId": "c",
+            "text": "Inventory features are entirely locked",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d926"
+          },
+          {
+            "optionId": "d",
+            "text": "Reports cannot be viewed on screen",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d927"
+          }
+        ],
+        "correctAnswer": "B",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:24.967Z",
+        "updatedAt": "2026-08-01T05:11:24.967Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffc3c31e323bb43d91c",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "Which Tally mode permits multiple users to operate concurrently over a Local Area Network (LAN)?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Educational Mode",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d91d"
+          },
+          {
+            "optionId": "b",
+            "text": "Silver Mode",
+            "isCorrect": true,
+            "_id": "6a6d7ffc3c31e323bb43d91e"
+          },
+          {
+            "optionId": "c",
+            "text": "Gold Mode",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d91f"
+          },
+          {
+            "optionId": "d",
+            "text": "Single User Mode",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d920"
+          }
+        ],
+        "correctAnswer": "B",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:24.855Z",
+        "updatedAt": "2026-08-01T05:11:24.855Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffc3c31e323bb43d915",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "In which year and platform was Tally version 5.0 initially released?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "1986, DOS",
+            "isCorrect": true,
+            "_id": "6a6d7ffc3c31e323bb43d916"
+          },
+          {
+            "optionId": "b",
+            "text": "1990, Windows",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d917"
+          },
+          {
+            "optionId": "c",
+            "text": "2000, Windows",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d918"
+          },
+          {
+            "optionId": "d",
+            "text": "2009, Windows",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d919"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:24.732Z",
+        "updatedAt": "2026-08-01T05:11:24.732Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7ffc3c31e323bb43d90e",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991da8",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "What does ERP stand for in Tally ERP 9?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "a",
+            "text": "Enterprise Record Processing",
+            "isCorrect": true,
+            "_id": "6a6d7ffc3c31e323bb43d90f"
+          },
+          {
+            "optionId": "b",
+            "text": "Enterprise Resource Planning",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d910"
+          },
+          {
+            "optionId": "c",
+            "text": "Electronic Resource Program",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d911"
+          },
+          {
+            "optionId": "d",
+            "text": "Economic Routine Processing",
+            "isCorrect": false,
+            "_id": "6a6d7ffc3c31e323bb43d912"
+          }
+        ],
+        "correctAnswer": "A",
+        "explanation": "",
+        "difficulty": "Medium",
+        "marks": 1,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "codeTemplate": "",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T05:11:24.608Z",
+        "updatedAt": "2026-08-01T05:11:24.608Z",
+        "__v": 0
+      },
+      {
+        "_id": "6a6d7c5e6700a070df991db0",
+        "instituteId": "6a6d7c5e6700a070df991da1",
+        "facultyId": "6a6d7c5e6700a070df991daa",
+        "questionType": "MCQ_SINGLE",
+        "questionText": "In React, what hook is used to perform side effects after rendering?",
+        "section": "Section A",
+        "options": [
+          {
+            "optionId": "opt_1",
+            "text": "useState",
+            "isCorrect": false,
+            "_id": "6a6d7c5e6700a070df991db1"
+          },
+          {
+            "optionId": "opt_2",
+            "text": "useEffect",
+            "isCorrect": true,
+            "_id": "6a6d7c5e6700a070df991db2"
+          },
+          {
+            "optionId": "opt_3",
+            "text": "useContext",
+            "isCorrect": false,
+            "_id": "6a6d7c5e6700a070df991db3"
+          },
+          {
+            "optionId": "opt_4",
+            "text": "useReducer",
+            "isCorrect": false,
+            "_id": "6a6d7c5e6700a070df991db4"
+          }
+        ],
+        "explanation": "useEffect is designed for data fetching, subscriptions, or DOM mutations after render.",
+        "difficulty": "Easy",
+        "marks": 2,
+        "negativeMarks": 0.5,
+        "codeLanguage": "python",
+        "subQuestions": [],
+        "createdAt": "2026-08-01T04:55:58.745Z",
+        "updatedAt": "2026-08-01T04:55:58.745Z",
+        "__v": 0
+      }
+    ],
+    "questions": [
+      "6a6d7fff3c31e323bb43d9d9",
+      "6a6d7fff3c31e323bb43d9d2",
+      "6a6d7fff3c31e323bb43d9cb",
+      "6a6d7fff3c31e323bb43d9c4",
+      "6a6d7fff3c31e323bb43d9bd",
+      "6a6d7fff3c31e323bb43d9b6",
+      "6a6d7fff3c31e323bb43d9af",
+      "6a6d7fff3c31e323bb43d9a8",
+      "6a6d7ffe3c31e323bb43d9a1",
+      "6a6d7ffe3c31e323bb43d99a",
+      "6a6d7ffe3c31e323bb43d993",
+      "6a6d7ffe3c31e323bb43d98c",
+      "6a6d7ffe3c31e323bb43d985",
+      "6a6d7ffe3c31e323bb43d97e",
+      "6a6d7ffe3c31e323bb43d977",
+      "6a6d7ffe3c31e323bb43d970",
+      "6a6d7ffe3c31e323bb43d969",
+      "6a6d7ffd3c31e323bb43d962",
+      "6a6d7ffd3c31e323bb43d95b",
+      "6a6d7ffd3c31e323bb43d954",
+      "6a6d7ffd3c31e323bb43d94d",
+      "6a6d7ffd3c31e323bb43d946",
+      "6a6d7ffd3c31e323bb43d93f",
+      "6a6d7ffd3c31e323bb43d938",
+      "6a6d7ffd3c31e323bb43d931",
+      "6a6d7ffd3c31e323bb43d92a",
+      "6a6d7ffc3c31e323bb43d923",
+      "6a6d7ffc3c31e323bb43d91c",
+      "6a6d7ffc3c31e323bb43d915",
+      "6a6d7ffc3c31e323bb43d90e",
+      "6a6d7c5e6700a070df991db0"
+    ],
+    "securityConfig": {
+      "cameraRequired": true,
+      "micRequired": true,
+      "fullScreenRequired": true,
+      "screenShareRequired": true,
+      "tabSwitchDetection": true,
+      "focusLossDetection": true,
+      "faceDetection": true,
+      "eyeTracking": true,
+      "headMovementDetection": true,
+      "copyPasteProtection": true,
+      "keyboardShortcutBlocking": true,
+      "autoSubmitOnTimeEnd": true,
+      "proctoringRequired": true,
+      "maxViolationsBeforeTermination": 3
+    },
+    "certificateConfig": {
+      "enabled": false,
+      "eligibilityMinPercentage": 50,
+      "facultyApprovalRequired": true
+    },
+    "approvalStatus": "Approved",
+    "status": "Scheduled",
+    "_id": "6a845ea0d6dc4214c3537c1d",
+    "createdAt": "2026-08-18T13:31:12.574Z",
+    "updatedAt": "2026-08-18T13:31:12.574Z",
+    "__v": 0,
+    "savedAt": "2026-08-18T13:31:12.639Z"
   }
 ]

@@ -1,6 +1,7 @@
 import React, { useContext } from 'react';
 import { NavLink } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
+import BrandLogo from './BrandLogo';
 import {
   Shield,
   LayoutDashboard,
@@ -100,20 +101,8 @@ const Sidebar = () => {
         borderBottom: '1px solid #f1f5f9'
       }}>
         {/* Logo row */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.9rem' }}>
-          <div style={{
-            width: 38, height: 38, borderRadius: '10px',
-            background: config.gradient,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: `0 4px 12px rgba(99,102,241,0.3)`
-          }}>
-            <Shield size={20} color="#ffffff" />
-          </div>
-          <div>
-            <div style={{ fontSize: '1.15rem', fontWeight: '800', letterSpacing: '-0.02em', color: '#0f172a' }}>
-              Exam<span style={{ color: '#6366f1' }}>Shield</span>
-            </div>
-          </div>
+        <div style={{ marginBottom: '0.9rem' }}>
+          <BrandLogo subtitle={config.label} size="small" />
         </div>
 
         {/* Role badge */}

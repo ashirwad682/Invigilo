@@ -121,6 +121,20 @@ const getStudentDashboard = async (req, res) => {
         failedCount,
         avgPercentage
       },
+      studentProfile: studentDoc ? {
+        collegeName: studentDoc.collegeName || 'Global Institute of Technology',
+        instituteName: studentDoc.collegeName || 'Global Institute of Technology',
+        department: studentDoc.department || 'Computer Science & Engineering',
+        course: studentDoc.course || 'B.Tech - Computer Science & Engineering',
+        academicYear: studentDoc.academicYear || '2026-2027',
+        semester: studentDoc.semester || '1',
+        section: studentDoc.section || 'A'
+      } : {
+        collegeName: 'Global Institute of Technology',
+        instituteName: 'Global Institute of Technology',
+        department: 'Computer Science & Engineering',
+        course: 'B.Tech - Computer Science & Engineering'
+      },
       upcomingTests: testsWithAttemptInfo,
       recentAttempts: pastAttempts.slice(0, 5)
     });

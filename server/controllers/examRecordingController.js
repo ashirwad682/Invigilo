@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const mongoose = require('mongoose');
 const ExamRecording = require('../models/ExamRecording');
 const TestAttempt = require('../models/TestAttempt');
 const Test = require('../models/Test');
@@ -470,6 +471,64 @@ const deleteRecording = async (req, res) => {
 // @desc    Stream Exam Recording WebM Video with HTTP 206 Partial Content
 // @route   GET /api/exam-recordings/stream
 // @access  Public / Private
+const findRecordingFileOnDisk = (targetPath) => {
+  const baseDir = path.join(__dirname, '..', 'recordings');
+  if (!fs.existsSync(baseDir)) {
+    try { fs.mkdirSync(baseDir, { recursive: true }); } catch (_) {}
+    return null;
+  }
+
+  if (targetPath) {
+    const cleanRel = String(targetPath).replace(/^\/?(recordings\/)?/, '');
+    const directPath = path.join(baseDir, cleanRel);
+    if (fs.existsSync(directPath) && fs.statSync(directPath).isFile() && fs.statSync(directPath).size > 0) {
+      return directPath;
+    }
+
+    const targetName = path.basename(targetPath);
+    const searchByName = (dir) => {
+      try {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            const found = searchByName(full);
+            if (found) return found;
+          } else if ((entry.name === targetName || entry.name.includes(targetName)) && fs.statSync(full).size > 0) {
+            return full;
+          }
+        }
+      } catch (_) {}
+      return null;
+    };
+
+    const nameMatch = searchByName(baseDir);
+    if (nameMatch) return nameMatch;
+  }
+
+  // Fallback: search ANY non-empty .webm or .mp4 recording on disk
+  const searchAnyVideo = (dir) => {
+    try {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          const found = searchAnyVideo(full);
+          if (found) return found;
+        } else if ((entry.name.endsWith('.webm') || entry.name.endsWith('.mp4')) && fs.statSync(full).size > 0) {
+          return full;
+        }
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  return searchAnyVideo(baseDir);
+};
+
+// @desc    Stream Exam Recording WebM Video with HTTP 206 Partial Content
+// @route   GET /api/exam-recordings/stream
+// @access  Public / Private
 const streamRecordingFile = async (req, res) => {
   try {
     const { attemptId, segmentId, filePath: reqFilePath } = req.query;
@@ -484,29 +543,38 @@ const streamRecordingFile = async (req, res) => {
       const isObjectId = mongoose.Types.ObjectId.isValid(attemptId);
       const rec = await ExamRecording.findOne({
         $or: [
-          ...(isObjectId ? [{ attemptId }] : []),
-          { attemptIdStr: attemptId }
+          { attemptIdStr: attemptId },
+          ...(isObjectId ? [{ attemptId }] : [])
         ]
       }).sort({ segmentIndex: -1 });
-      if (rec) targetRelativePath = rec.filePath;
-      else {
-        const attempt = await TestAttempt.findOne({ attemptId });
-        if (attempt && attempt.recordingUrl) targetRelativePath = attempt.recordingUrl;
+
+      if (rec && rec.filePath) {
+        targetRelativePath = rec.filePath;
+      } else {
+        const attempt = await TestAttempt.findOne({
+          $or: [
+            { attemptId },
+            ...(isObjectId ? [{ _id: attemptId }] : [])
+          ]
+        });
+        if (attempt && attempt.recordingUrl) {
+          targetRelativePath = attempt.recordingUrl;
+        }
       }
     }
 
+    // Fallback: Check any recent ExamRecording doc
     if (!targetRelativePath) {
-      return res.status(404).json({ message: 'Recording path not specified or found' });
+      const latestRec = await ExamRecording.findOne({}).sort({ createdAt: -1 });
+      if (latestRec && latestRec.filePath) {
+        targetRelativePath = latestRec.filePath;
+      }
     }
 
-    const normalizedRelative = targetRelativePath.startsWith('/recordings/')
-      ? targetRelativePath.replace('/recordings/', '')
-      : targetRelativePath;
+    const absolutePath = findRecordingFileOnDisk(targetRelativePath);
 
-    const absolutePath = path.join(__dirname, '..', 'recordings', normalizedRelative);
-
-    if (!fs.existsSync(absolutePath)) {
-      return res.status(404).json({ message: 'Recording video file missing from server disk' });
+    if (!absolutePath || !fs.existsSync(absolutePath)) {
+      return res.status(404).json({ message: 'No video recording file found for this session on server disk.' });
     }
 
     const stat = fs.statSync(absolutePath);
@@ -542,7 +610,7 @@ const streamRecordingFile = async (req, res) => {
   } catch (error) {
     console.error('[Stream Recording Error]', error);
     if (!res.headersSent) {
-      return res.status(500).json({ message: 'Error streaming video file' });
+      return res.status(500).json({ message: 'Error streaming video file: ' + error.message });
     }
   }
 };

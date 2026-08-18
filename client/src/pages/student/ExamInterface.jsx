@@ -25,11 +25,10 @@ import {
 } from 'lucide-react';
 
 /* ─── Waiting For Faculty Approval Screen (White Theme) ───────────────────── */
-const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onApproved, onReturnDashboard, blockReason }) => {
+export const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onApproved, onReturnDashboard, blockReason }) => {
   const [dots, setDots] = React.useState('');
   const [chatMessages, setChatMessages] = React.useState([]);
   const [chatInput, setChatInput] = React.useState('');
-  const [retryCount, setRetryCount] = React.useState(0);
 
   useEffect(() => {
     const t = setInterval(() => setDots(d => d.length >= 3 ? '' : d + '.'), 600);
@@ -37,22 +36,17 @@ const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onAppr
   }, []);
 
   useEffect(() => {
-    if (!socket || !blockedAttemptId) return;
+    if (!socket) return;
     const handleResume = () => onApproved();
-    socket.on(`resume-exam-${blockedAttemptId}`, handleResume);
-    return () => socket.off(`resume-exam-${blockedAttemptId}`, handleResume);
-  }, [socket, blockedAttemptId, onApproved]);
-
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      try {
-        const res = await API.post(`/student/exams/${testId}/start`);
-        if (res.data?.status === 'IN_PROGRESS' || res.data?.canResume) onApproved();
-      } catch (_) {}
-      setRetryCount(c => c + 1);
-    }, 12000);
-    return () => clearInterval(interval);
-  }, [testId, onApproved]);
+    if (blockedAttemptId) socket.on(`resume-exam-${blockedAttemptId}`, handleResume);
+    if (testId) socket.on(`resume-exam-${testId}`, handleResume);
+    socket.on('student-exam-resumed', handleResume);
+    return () => {
+      if (blockedAttemptId) socket.off(`resume-exam-${blockedAttemptId}`, handleResume);
+      if (testId) socket.off(`resume-exam-${testId}`, handleResume);
+      socket.off('student-exam-resumed', handleResume);
+    };
+  }, [socket, blockedAttemptId, testId, onApproved]);
 
   const handleSendChat = async (e) => {
     e.preventDefault();
@@ -77,6 +71,19 @@ const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onAppr
 
   useEffect(() => {
     if (!blockedAttemptId) return;
+
+    const isSameChatMessage = (x, m) => {
+      if (x._id && m._id && String(x._id) === String(m._id)) return true;
+      const sameSender = x.sender === m.sender && x.senderRole === m.senderRole;
+      const sameMessage = x.message?.trim() === m.message?.trim();
+      const sameTime = !x.timestamp || !m.timestamp || x.timestamp === m.timestamp;
+
+      if (!sameSender || !sameMessage || !sameTime) return false;
+      if (x.image && m.image) return x.image === m.image;
+      if (x.image || m.image) return false;
+      return true;
+    };
+
     const fetchChat = () => {
       API.get(`/proctoring/chat/${blockedAttemptId}`)
         .then(res => {
@@ -85,8 +92,14 @@ const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onAppr
             setChatMessages(prev => {
               let updated = [...prev];
               dbMsgs.forEach(m => {
-                const exists = updated.some(x => x.sender === m.sender && x.senderRole === m.senderRole && x.message?.trim() === m.message?.trim());
-                if (!exists) updated.push(m);
+                const idx = updated.findIndex(x => isSameChatMessage(x, m));
+                if (idx !== -1) {
+                  if (m.image && !updated[idx].image) {
+                    updated[idx] = { ...updated[idx], image: m.image };
+                  }
+                } else {
+                  updated.push(m);
+                }
               });
               return updated;
             });
@@ -101,10 +114,30 @@ const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onAppr
 
   useEffect(() => {
     if (!socket) return;
+    const isSameChatMessage = (x, m) => {
+      if (x._id && m._id && String(x._id) === String(m._id)) return true;
+      const sameSender = x.sender === m.sender && x.senderRole === m.senderRole;
+      const sameMessage = x.message?.trim() === m.message?.trim();
+      const sameTime = !x.timestamp || !m.timestamp || x.timestamp === m.timestamp;
+
+      if (!sameSender || !sameMessage || !sameTime) return false;
+      if (x.image && m.image) return x.image === m.image;
+      if (x.image || m.image) return false;
+      return true;
+    };
+
     const handle = (data) => {
       setChatMessages(prev => {
-        const isDup = prev.some(m => m.sender === data.sender && m.senderRole === data.senderRole && (m.message?.trim() === data.message?.trim() || (data.image && m.image === data.image)));
-        return isDup ? prev : [...prev, data];
+        const idx = prev.findIndex(x => isSameChatMessage(x, data));
+        if (idx !== -1) {
+          if (data.image && !prev[idx].image) {
+            const copy = [...prev];
+            copy[idx] = { ...copy[idx], image: data.image };
+            return copy;
+          }
+          return prev;
+        }
+        return [...prev, data];
       });
     };
     if (blockedAttemptId) {
@@ -200,8 +233,8 @@ const WaitingForApprovalPage = ({ testId, blockedAttemptId, socket, user, onAppr
           </div>
 
           <div style={{ marginTop: '1rem', fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#f1f5f9', padding: '0.65rem 1rem', borderRadius: '10px' }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#6366f1', animation: 'ping 1.5s infinite' }} />
-            <span>Auto-syncing with proctor server every 12 seconds · Sync check #{retryCount}</span>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 8px #10b981' }} />
+            <span>Real-time WebSocket Live Chat & Proctor Channel Active</span>
           </div>
         </div>
 
@@ -755,7 +788,7 @@ const ExamInterface = () => {
           streamInterval = setInterval(() => {
             if (video.readyState >= 2 && ctx) {
               const frameData = canvas.toDataURL('image/jpeg', 0.5);
-              socket.emit('screen-frame', { attemptId, frameData });
+              socket.emit('screen-frame', { attemptId, studentName: user?.name, frameData });
             }
           }, 1000);
 
@@ -862,22 +895,27 @@ const ExamInterface = () => {
     }
   };
 
-  // Auto-sync / Poll check while candidate is locked / waiting for faculty approval
+  // Real-time socket listener while candidate is locked / waiting for faculty approval
   useEffect(() => {
-    if ((!waitingForApproval && !isTerminated) || submitted) return;
+    if (!socket || (!waitingForApproval && !isTerminated) || submitted) return;
 
-    const syncTimer = setInterval(async () => {
-      try {
-        const res = await API.get(`/student/exams/${testId}/precheck`);
-        if (res.data?.existingAttemptStatus === 'IN_PROGRESS') {
-          stopAllMedia();
-          navigate(`/student/exam-precheck/${testId}`);
-        }
-      } catch (_) {}
-    }, 4000);
+    const handleSocketResume = () => {
+      setIsTerminated(false);
+      setWaitingForApproval(false);
+      setError(null);
+      initExamAttempt();
+    };
 
-    return () => clearInterval(syncTimer);
-  }, [waitingForApproval, isTerminated, submitted, testId, stopAllMedia, navigate]);
+    if (attemptId) socket.on(`resume-exam-${attemptId}`, handleSocketResume);
+    if (testId) socket.on(`resume-exam-${testId}`, handleSocketResume);
+    socket.on('student-exam-resumed', handleSocketResume);
+
+    return () => {
+      if (attemptId) socket.off(`resume-exam-${attemptId}`, handleSocketResume);
+      if (testId) socket.off(`resume-exam-${testId}`, handleSocketResume);
+      socket.off('student-exam-resumed', handleSocketResume);
+    };
+  }, [socket, waitingForApproval, isTerminated, submitted, attemptId, testId]);
 
   const reportSecurityViolation = async (eventType, reason) => {
     if (isSubmittingRef.current || submitted || isTerminated) return;

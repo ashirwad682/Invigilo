@@ -44,6 +44,7 @@ const StudentDashboard = () => {
   const [upcomingTests, setUpcomingTests] = useState([]);
   const [results, setResults] = useState([]);
   const [certificates, setCertificates] = useState([]);
+  const [studentProfile, setStudentProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Live Chat Modal State for Terminated Attempts
@@ -67,14 +68,30 @@ const StudentDashboard = () => {
   useEffect(() => {
     if (!socket || !activeAttemptForChat) return;
 
+    const isSameChatMessage = (x, m) => {
+      if (x._id && m._id && String(x._id) === String(m._id)) return true;
+      const sameSender = x.sender === m.sender && (x.senderRole || '') === (m.senderRole || '');
+      const sameMessage = x.message?.trim() === m.message?.trim();
+      const sameTime = !x.timestamp || !m.timestamp || x.timestamp === m.timestamp;
+
+      if (!sameSender || !sameMessage || !sameTime) return false;
+      if (x.image && m.image) return x.image === m.image;
+      if (x.image || m.image) return false;
+      return true;
+    };
+
     const handleChat = (data) => {
       setChatMessages(prev => {
-        const isDup = prev.some(m =>
-          m.sender === data.sender &&
-          m.timestamp === data.timestamp &&
-          (m.message?.trim() === data.message?.trim() || (data.image && m.image === data.image))
-        );
-        return isDup ? prev : [...prev, data];
+        const idx = prev.findIndex(m => isSameChatMessage(m, data));
+        if (idx !== -1) {
+          if (data.image && !prev[idx].image) {
+            const copy = [...prev];
+            copy[idx] = { ...copy[idx], image: data.image };
+            return copy;
+          }
+          return prev;
+        }
+        return [...prev, data];
       });
     };
 
@@ -128,6 +145,18 @@ const StudentDashboard = () => {
     const targetId = activeAttemptForChat.attemptId || activeAttemptForChat._id;
     if (!targetId) return;
 
+    const isSameChatMessage = (x, m) => {
+      if (x._id && m._id && String(x._id) === String(m._id)) return true;
+      const sameSender = x.sender === m.sender && (x.senderRole || '') === (m.senderRole || '');
+      const sameMessage = x.message?.trim() === m.message?.trim();
+      const sameTime = !x.timestamp || !m.timestamp || x.timestamp === m.timestamp;
+
+      if (!sameSender || !sameMessage || !sameTime) return false;
+      if (x.image && m.image) return x.image === m.image;
+      if (x.image || m.image) return false;
+      return true;
+    };
+
     const fetchChat = () => {
       API.get(`/proctoring/chat/${targetId}`)
         .then(res => {
@@ -136,12 +165,14 @@ const StudentDashboard = () => {
             setChatMessages(prev => {
               let updated = [...prev];
               dbMsgs.forEach(m => {
-                const exists = updated.some(x =>
-                  x.sender === m.sender &&
-                  x.timestamp === m.timestamp &&
-                  (x.message?.trim() === m.message?.trim() || (m.image && x.image === m.image))
-                );
-                if (!exists) updated.push(m);
+                const idx = updated.findIndex(x => isSameChatMessage(x, m));
+                if (idx !== -1) {
+                  if (m.image && !updated[idx].image) {
+                    updated[idx] = { ...updated[idx], image: m.image };
+                  }
+                } else {
+                  updated.push(m);
+                }
               });
               return updated;
             });
@@ -174,6 +205,7 @@ const StudentDashboard = () => {
 
       setStats(dashRes.data.stats || {});
       setUpcomingTests(dashRes.data.upcomingTests || []);
+      setStudentProfile(dashRes.data.studentProfile || null);
       setResults(resRes.data.results || []);
       setCertificates(certRes.data.certificates || []);
     } catch (err) {
@@ -344,7 +376,7 @@ const StudentDashboard = () => {
                 </h1>
                 
                 <p style={{ fontSize: '0.875rem', color: '#475569', marginTop: '0.25rem', margin: 0, fontWeight: '500' }}>
-                  Institute: <strong>{user?.collegeName || user?.instituteName || 'Not Assigned'}</strong> &bull; Dept: <strong>{user?.department || 'N/A'}</strong>
+                  Institute: <strong>{user?.collegeName || user?.instituteName || studentProfile?.collegeName || studentProfile?.instituteName || 'Global Institute of Technology'}</strong> &bull; Dept: <strong>{user?.department || studentProfile?.department || 'Computer Science & Engineering'}</strong>
                 </p>
               </div>
             </div>
